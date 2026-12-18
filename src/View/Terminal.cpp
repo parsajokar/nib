@@ -112,12 +112,15 @@ void Terminal::InitStyles()
     short inactiveBack = rich ? 234 : COLOR_BLACK;
     short inactiveText = rich ? 245 : COLOR_WHITE;
     short activeText = rich ? 255 : COLOR_WHITE;
+    short lineNumber = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
 
     init_pair(static_cast<short>(Style::k_TabFill), activeText, fill);
     init_pair(static_cast<short>(Style::k_TabActive), activeText, -1);
     init_pair(static_cast<short>(Style::k_TabInactive), inactiveText, inactiveBack);
     init_pair(static_cast<short>(Style::k_TabActiveEdge), fill, -1);
     init_pair(static_cast<short>(Style::k_TabInactiveEdge), fill, inactiveBack);
+    init_pair(static_cast<short>(Style::k_LineNumber), lineNumber, -1);
+    init_pair(static_cast<short>(Style::k_CurrentLineNumber), -1, -1);
 }
 
 int Terminal::GetStyleAttributes(Style style)
@@ -127,7 +130,7 @@ int Terminal::GetStyleAttributes(Style style)
     }
 
     int attributes = has_colors() ? static_cast<int>(COLOR_PAIR(static_cast<int>(style))) : A_NORMAL;
-    if (style == Style::k_TabActive) {
+    if (style == Style::k_TabActive || style == Style::k_CurrentLineNumber) {
         attributes |= A_BOLD;
     }
 

@@ -7,7 +7,16 @@
 
 namespace Nib {
 
-enum class Style { k_Normal, k_TabFill, k_TabActive, k_TabInactive, k_TabActiveEdge, k_TabInactiveEdge };
+enum class Style {
+    k_Normal,
+    k_TabFill,
+    k_TabActive,
+    k_TabInactive,
+    k_TabActiveEdge,
+    k_TabInactiveEdge,
+    k_LineNumber,
+    k_CurrentLineNumber
+};
 
 class Terminal {
 public:

@@ -122,7 +122,15 @@ void CursesView::DrawTabLine(size_t width)
     }
 }
 
-void CursesView::DrawText(size_t height, size_t width)
+size_t CursesView::ComputeGutterWidth(size_t width) const
+{
+    size_t digits = std::to_string(m_Editor.GetDocument().GetBuffer().GetLineCount()).size();
+    size_t gutter = std::max(digits, k_MinNumberDigits) + 1;
+
+    return gutter < width ? gutter : 0;
+}
+
+void CursesView::DrawText(size_t height, size_t width, size_t gutter)
 {
     const Document &document = m_Editor.GetDocument();
     const Buffer &buf = document.GetBuffer();
@@ -133,14 +141,18 @@ void CursesView::DrawText(size_t height, size_t width)
         if (r == cur.row) {
             size_t dc = ComputeCursorDisplayCol();
             m_CursorRow = static_cast<int>(k_TextRow + std::min(screenRow + dc / width, height - 1));
-            m_CursorCol = static_cast<int>(dc % width);
+            m_CursorCol = static_cast<int>(gutter + dc % width);
+        }
+
+        if (gutter > 0) {
+            DrawLineNumber(screenRow, r, gutter);
         }
 
         std::string text = ExpandLine(buf.GetLine(r));
         size_t h = ComputeLineHeight(r, width);
         for (size_t i = 0; i < h && screenRow < height; ++i, ++screenRow) {
             if (i * width < text.size()) {
-                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, text.substr(i * width, width));
+                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(gutter), text.substr(i * width, width));
             }
         }
     }
@@ -148,6 +160,19 @@ void CursesView::DrawText(size_t height, size_t width)
     for (; screenRow < height; ++screenRow) {
         m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, "~");
     }
+}
+
+void CursesView::DrawLineNumber(size_t screenRow, size_t row, size_t gutter)
+{
+    size_t cursorRow = m_Editor.GetDocument().GetCursor().row;
+    bool current = row == cursorRow;
+    size_t distance = row > cursorRow ? row - cursorRow : cursorRow - row;
+
+    std::string number = std::to_string(current ? row + 1 : distance);
+    number.insert(0, gutter - 1 - number.size(), ' ');
+
+    Style style = current ? Style::k_CurrentLineNumber : Style::k_LineNumber;
+    m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, number + " ", style);
 }
 
 void CursesView::DrawStatus(size_t row, size_t width)
@@ -230,11 +255,14 @@ void CursesView::DoNotify()
     size_t height = static_cast<size_t>(rows - 2);
     size_t width = static_cast<size_t>(cols);
 
+    size_t gutter = ComputeGutterWidth(width);
+    size_t textWidth = width - gutter;
+
     m_Terminal.ClearScreen();
-    ScrollToCursor(height, width);
+    ScrollToCursor(height, textWidth);
 
     DrawTabLine(width);
-    DrawText(height, width);
+    DrawText(height, textWidth, gutter);
     DrawStatus(k_TextRow + height, width);
 
     m_Terminal.PlaceCursor(m_CursorRow, m_CursorCol);

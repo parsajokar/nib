@@ -21,6 +21,7 @@ private:
     static constexpr size_t k_TabStop = 8;
     static constexpr size_t k_TextRow = 1;
     static constexpr size_t k_MaxTabName = 18;
+    static constexpr size_t k_MinNumberDigits = 3;
     static constexpr std::string_view k_TabLeftEdge = "\uE0BC";
     static constexpr std::string_view k_TabRightEdge = "\uE0BE";
     static constexpr std::string_view k_ModifiedDot = "\uF444";
@@ -36,7 +37,9 @@ private:
     void RestoreTop();
     void ScrollToCursor(size_t height, size_t width);
     void DrawTabLine(size_t width);
-    void DrawText(size_t height, size_t width);
+    size_t ComputeGutterWidth(size_t width) const;
+    void DrawText(size_t height, size_t width, size_t gutter);
+    void DrawLineNumber(size_t screenRow, size_t row, size_t gutter);
     void DrawStatus(size_t row, size_t width);
     std::string GetStatusText() const;
 
