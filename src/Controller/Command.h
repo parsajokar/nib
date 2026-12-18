@@ -79,6 +79,7 @@ public:
 private:
     void DoExecute(Editor &editor, size_t count) override;
     bool DoIsRepeatable() const override;
+    void PasteBlock(Editor &editor, size_t count);
 
     PastePlace m_Place;
 };
@@ -141,12 +142,12 @@ private:
 
 class VisualCommand : public Command {
 public:
-    explicit VisualCommand(bool linewise);
+    explicit VisualCommand(EditMode mode);
 
 private:
     void DoExecute(Editor &editor, size_t count) override;
 
-    bool m_Linewise;
+    EditMode m_Mode;
 };
 
 class ReselectCommand : public Command {

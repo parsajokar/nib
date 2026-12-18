@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Nib {
@@ -25,7 +26,8 @@ enum class EditMode {
     k_Replace,
     k_CommandLine,
     k_Visual,
-    k_VisualLine
+    k_VisualLine,
+    k_VisualBlock
 };
 
 class Editor : public Subject {
@@ -34,6 +36,14 @@ public:
         Position from;
         Position to;
         bool linewise;
+    };
+
+    struct Block {
+        size_t firstRow;
+        size_t lastRow;
+        size_t left;
+        size_t right;
+        bool toLineEnd;
     };
 
     explicit Editor(const std::vector<std::filesystem::path> &filenames);
@@ -54,6 +64,7 @@ public:
     EditMode GetMode() const;
     bool IsVisual() const;
     Selection GetSelection() const;
+    Block GetBlock() const;
     bool IsQuitting() const;
     bool IsPicking() const;
 
@@ -62,9 +73,11 @@ public:
     void OpenLineAbove(size_t count);
     void EnterReplace(size_t count);
     void EnterNormal();
-    void EnterVisual(bool linewise);
+    void EnterVisual(EditMode mode);
     void SwapVisualEnds();
+    void SwapBlockSides();
     void ReselectVisual();
+    void StartBlockInsert(size_t lastRow, size_t column, bool toLineEnd, bool pad);
     void EnterCommandLine(char prefix);
     std::string LeaveCommandLine();
     void Quit();
@@ -82,15 +95,29 @@ public:
     bool HasFailed() const;
     bool TakeFailure();
 
+    static std::pair<size_t, size_t> FindBlockBytes(const Block &block, const std::string &line);
+
 private:
     struct LastVisual {
         Position anchor;
         Position cursor;
-        bool linewise;
+        EditMode mode;
+    };
+
+    struct BlockInsert {
+        bool active;
+        Position start;
+        size_t lastRow;
+        size_t column;
+        bool toLineEnd;
+        bool pad;
     };
 
     void StartInsert(size_t count, bool opensLine);
     Position ClampToBuffer(Position p) const;
+    void FinishBlockInsert(const std::string &typed);
+
+    static std::pair<size_t, size_t> FindCharColumns(const std::string &line, size_t col);
     void ShowDocumentInfo();
 
     StatusLine m_Status;
@@ -103,6 +130,7 @@ private:
     EditMode m_Mode = EditMode::k_Normal;
     Position m_VisualAnchor;
     std::map<size_t, LastVisual> m_LastVisuals;
+    BlockInsert m_BlockInsert{};
     bool m_Quit = false;
     bool m_Failed = false;
     bool m_ClosePending = false;

@@ -8,6 +8,7 @@
 #include <memory>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace Nib {
 
@@ -151,6 +152,63 @@ Position Document::InsertText(Position at, const std::string &text)
     m_Subject.NotifyObservers();
 
     return end;
+}
+
+void Document::InsertAtColumn(size_t row, size_t column, const std::string &text, bool pad)
+{
+    SplitTabAt(row, column);
+
+    const std::string &line = m_Buffer.GetLine(row);
+    size_t width = Utf8::ComputeColumns(line, line.size());
+    if (width < column) {
+        if (pad) {
+            InsertText({row, line.size()}, std::string(column - width, ' ') + text);
+        }
+
+        return;
+    }
+
+    if (!text.empty()) {
+        InsertText({row, Utf8::FindByteAtColumn(line, column)}, text);
+    }
+}
+
+void Document::InsertBlock(size_t row, size_t column, const std::string &text)
+{
+    std::vector<std::string> pieces;
+    size_t width = 0;
+    for (size_t start = 0; start <= text.size();) {
+        size_t end = std::min(text.find('\n', start), text.size());
+        pieces.push_back(text.substr(start, end - start));
+        width = std::max(width, Utf8::ComputeColumns(pieces.back(), end - start));
+        start = end + 1;
+    }
+
+    for (size_t i = 0; i < pieces.size(); ++i) {
+        if (row + i == m_Buffer.GetLineCount()) {
+            InsertText(m_Buffer.GetLineEnd(row + i - 1), "\n");
+        }
+
+        const std::string &line = m_Buffer.GetLine(row + i);
+        std::string piece = pieces[i];
+        if (Utf8::ComputeColumns(line, line.size()) > column) {
+            piece += std::string(width - Utf8::ComputeColumns(piece, piece.size()), ' ');
+        }
+
+        InsertAtColumn(row + i, column, piece, true);
+    }
+}
+
+void Document::SplitTabAt(size_t row, size_t column)
+{
+    std::string line = m_Buffer.GetLine(row);
+    std::string split = Utf8::SplitTabAt(line, column);
+    if (split == line) {
+        return;
+    }
+
+    ApplyErase({row, 0}, {row, line.size()});
+    ApplyInsert({row, 0}, split);
 }
 
 void Document::InsertAtCursor(const std::string &text)

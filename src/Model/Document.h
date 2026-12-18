@@ -36,6 +36,9 @@ public:
     void StopTyping();
 
     Position InsertText(Position at, const std::string &text);
+    void InsertAtColumn(size_t row, size_t column, const std::string &text, bool pad);
+    void InsertBlock(size_t row, size_t column, const std::string &text);
+    void SplitTabAt(size_t row, size_t column);
     void InsertAtCursor(const std::string &text);
     void InsertLines(size_t row, const std::string &text);
     std::string EraseText(Position from, Position to);

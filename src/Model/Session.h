@@ -12,6 +12,7 @@ namespace Nib {
 class InsertSession {
 public:
     void Start(Document &document, size_t count, bool opensLine);
+    const std::string &GetTyped() const;
     void Type(const std::string &text);
     void BreakLine();
     void Indent(const std::string &indent);

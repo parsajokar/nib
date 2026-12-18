@@ -46,13 +46,24 @@ private:
     bool HandleSelectionKey(Editor &editor, Key key);
     void ReplaceSelection(Editor &editor, Key key);
 
+    static void ToggleVisual(Editor &editor, EditMode mode);
     static bool ApplyEdit(Editor &editor, Key key);
+    static bool ApplyBlockEdit(Editor &editor, Key key);
+    static void DeleteBlock(Editor &editor, bool toLineEnd, bool change);
+    static std::string EraseBlock(Document &document, const Editor::Block &block);
+    static void PutOverBlock(Editor &editor, bool keepRegister);
+    static void SplitBlockTabs(Document &document, const Editor::Block &block, bool left, bool right);
+    static void YankBlock(Editor &editor);
+    static void InsertBlock(Editor &editor, bool append);
+    static void MapBlock(Editor &editor, const std::function<char32_t(char32_t)> &map);
+    static std::string MapText(const std::string &text, const std::function<char32_t(char32_t)> &map);
     static void ApplyOperator(Editor &editor, std::unique_ptr<Operator> op, bool linewise);
     static void JoinSelection(Editor &editor);
     static void PutOverSelection(Editor &editor, bool keepRegister);
     static void MapSelection(Editor &editor, const std::function<char32_t(char32_t)> &map);
     static size_t FindLastRow(const Editor::Selection &selection);
     static std::vector<Key> MakeRepeatKeys(const Editor &editor);
+    static std::vector<Key> MakeBlockRepeatKeys(const Editor &editor);
     static void AppendMove(std::vector<Key> &keys, size_t count, Key key);
     static char32_t ToggleCase(char32_t c);
     static char32_t MakeLower(char32_t c);

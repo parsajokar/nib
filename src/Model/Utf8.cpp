@@ -158,6 +158,35 @@ size_t Utf8::FindColAtColumn(const std::string &line, size_t column)
     return line.size();
 }
 
+size_t Utf8::FindByteAtColumn(const std::string &line, size_t column)
+{
+    size_t current = 0;
+    for (size_t i = 0; i < line.size(); i = FindNextChar(line, i)) {
+        if (current >= column) {
+            return i;
+        }
+
+        current = AdvanceColumn(line, i, current);
+    }
+
+    return line.size();
+}
+
+std::string Utf8::SplitTabAt(const std::string &line, size_t column)
+{
+    size_t current = 0;
+    for (size_t i = 0; i < line.size() && current < column; i = FindNextChar(line, i)) {
+        size_t next = AdvanceColumn(line, i, current);
+        if (line[i] == '\t' && column < next) {
+            return line.substr(0, i) + std::string(next - current, ' ') + line.substr(i + 1);
+        }
+
+        current = next;
+    }
+
+    return line;
+}
+
 bool Utf8::IsContinuation(char c)
 {
     return (static_cast<unsigned char>(c) & 0xC0) == 0x80;

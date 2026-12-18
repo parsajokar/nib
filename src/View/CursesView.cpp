@@ -176,7 +176,13 @@ std::vector<CursesView::Highlight> CursesView::CollectHighlights(const Document 
 {
     std::vector<Highlight> highlights;
     AddSearchHighlights(highlights, document, first, last, focused);
-    if (focused && m_Editor.IsVisual()) {
+    if (focused && m_Editor.GetMode() == EditMode::k_VisualBlock) {
+        Editor::Block block = m_Editor.GetBlock();
+        for (size_t row = std::max(first, block.firstRow); row <= block.lastRow && row < last; ++row) {
+            std::pair<size_t, size_t> bytes = Editor::FindBlockBytes(block, document.GetBuffer().GetLine(row));
+            highlights.push_back({{row, bytes.first}, {row, bytes.second}, Style::k_Visual});
+        }
+    } else if (focused && m_Editor.IsVisual()) {
         Editor::Selection selection = m_Editor.GetSelection();
         highlights.push_back({selection.from, selection.to, Style::k_Visual});
     }
@@ -292,6 +298,9 @@ std::string CursesView::GetStatusText() const
 
     case EditMode::k_VisualLine:
         return "(>'-')> VISUAL LINE <('-'<)";
+
+    case EditMode::k_VisualBlock:
+        return "(>'-')> VISUAL BLOCK <('-'<)";
 
     case EditMode::k_Normal:
     case EditMode::k_CommandLine:

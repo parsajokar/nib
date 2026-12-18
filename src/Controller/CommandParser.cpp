@@ -138,10 +138,13 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
         return std::make_unique<ReplaceModeCommand>();
 
     case 'v':
-        return std::make_unique<VisualCommand>(false);
+        return std::make_unique<VisualCommand>(EditMode::k_Visual);
 
     case 'V':
-        return std::make_unique<VisualCommand>(true);
+        return std::make_unique<VisualCommand>(EditMode::k_VisualLine);
+
+    case Keys::k_CtrlV:
+        return std::make_unique<VisualCommand>(EditMode::k_VisualBlock);
 
     case 'J':
         return std::make_unique<JoinCommand>();

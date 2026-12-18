@@ -186,6 +186,11 @@ void PasteCommand::DoExecute(Editor &editor, size_t count)
     }
 
     Position cur = document.GetCursor();
+    if (registers.IsBlockwise()) {
+        PasteBlock(editor, count);
+        return;
+    }
+
     if (registers.IsLinewise()) {
         document.InsertLines(m_Place == PastePlace::k_AfterCursor ? cur.row + 1 : cur.row, text);
         FirstNonBlankMotion{}.MoveCursor(editor, 1);
@@ -203,6 +208,36 @@ void PasteCommand::DoExecute(Editor &editor, size_t count)
     } else {
         document.MoveCursor(cur, cur.col);
     }
+}
+
+void PasteCommand::PasteBlock(Editor &editor, size_t count)
+{
+    Document &document = editor.GetDocument();
+    Position cur = document.GetCursor();
+    const std::string &line = document.GetBuffer().GetLine(cur.row);
+    size_t column = Utf8::ComputeColumns(line, cur.col);
+    if (m_Place == PastePlace::k_AfterCursor && !line.empty()) {
+        column = Utf8::ComputeColumns(line, Utf8::FindNextChar(line, cur.col));
+    }
+
+    std::string text;
+    const std::string &stored = editor.GetRegisters().GetText();
+    for (size_t start = 0; start <= stored.size();) {
+        size_t end = std::min(stored.find('\n', start), stored.size());
+        for (size_t i = 0; i < count; ++i) {
+            text += stored.substr(start, end - start);
+        }
+
+        if (end < stored.size()) {
+            text += "\n";
+        }
+
+        start = end + 1;
+    }
+
+    document.InsertBlock(cur.row, column, text);
+    size_t col = Utf8::FindByteAtColumn(document.GetBuffer().GetLine(cur.row), column);
+    document.MoveCursor({cur.row, col}, col);
 }
 
 bool PasteCommand::DoIsRepeatable() const
@@ -343,14 +378,14 @@ void CloseFileCommand::DoExecute(Editor &editor, size_t)
     editor.CloseDocument();
 }
 
-VisualCommand::VisualCommand(bool linewise):
-    m_Linewise{linewise}
+VisualCommand::VisualCommand(EditMode mode):
+    m_Mode{mode}
 {
 }
 
 void VisualCommand::DoExecute(Editor &editor, size_t)
 {
-    editor.EnterVisual(m_Linewise);
+    editor.EnterVisual(m_Mode);
 }
 
 void ReselectCommand::DoExecute(Editor &editor, size_t)

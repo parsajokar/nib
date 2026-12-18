@@ -17,6 +17,11 @@ void InsertSession::Start(Document &document, size_t count, bool opensLine)
     m_AutoIndent = 0;
 }
 
+const std::string &InsertSession::GetTyped() const
+{
+    return m_Typed;
+}
+
 void InsertSession::Type(const std::string &text)
 {
     m_AutoIndent = 0;

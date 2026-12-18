@@ -26,6 +26,7 @@ Mode &Controller::GetCurrentMode()
 
     case EditMode::k_Visual:
     case EditMode::k_VisualLine:
+    case EditMode::k_VisualBlock:
         return m_Visual;
 
     case EditMode::k_Normal:

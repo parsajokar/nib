@@ -23,6 +23,8 @@ public:
     static size_t ComputeWidth(const std::string &s);
     static size_t ComputeColumns(const std::string &line, size_t bytes);
     static size_t FindColAtColumn(const std::string &line, size_t column);
+    static size_t FindByteAtColumn(const std::string &line, size_t column);
+    static std::string SplitTabAt(const std::string &line, size_t column);
 
 private:
     static bool IsContinuation(char c);
