@@ -11,8 +11,15 @@ class CommandLine {
 public:
     explicit CommandLine(Subject &subject);
 
-    const std::string &GetText() const;
-    bool HasTyped() const;
+    const std::string &GetText() const
+    {
+        return m_Text;
+    }
+
+    bool HasTyped() const
+    {
+        return m_Text.size() > 1;
+    }
 
     void Open(char prefix);
     void Type(const std::string &text);

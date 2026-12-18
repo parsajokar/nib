@@ -4,6 +4,7 @@
 #include "Model/Keys.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -37,7 +38,7 @@ public:
     int GetRows() const;
     int GetCols() const;
 
-    Key ReadKey();
+    std::optional<Key> ReadKey();
 
     void ClearScreen();
     void PutText(int row, int col, std::string_view text, Style style = Style::k_Normal, Style background = Style::k_Normal);
@@ -63,13 +64,18 @@ private:
         int b;
     };
 
-    void InitPalette(bool known, Rgb fg, Rgb bg);
+    struct Theme {
+        Rgb fg;
+        Rgb bg;
+    };
+
+    void InitPalette(std::optional<Theme> theme);
     int GetAttributes(Style style, Style background);
     short FindPair(short fg, short bg);
     Look GetLook(Style style) const;
 
-    static bool QueryThemeColors(Rgb &fg, Rgb &bg);
-    static bool ParseColor(const std::string &reply, const std::string &prefix, Rgb &color);
+    static std::optional<Theme> QueryTheme();
+    static std::optional<Rgb> ParseColor(const std::string &reply, std::string_view prefix);
     static int ParseChannel(const std::string &hex);
     static Rgb Shade(Rgb color, int amount);
     static Rgb Mix(Rgb from, Rgb to, double t);

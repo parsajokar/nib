@@ -79,7 +79,7 @@ void CursesView::DrawTabLine(size_t width)
         std::string label = MakeTabName(documents.GetAt(i), FindPickNumber(targets, i));
         if (documents.IsJoinedWithNext(i)) {
             ++i;
-            label += std::string{k_TabSeparator} + MakeTabName(documents.GetAt(i), "");
+            label += std::string{k_TabSeparator} + MakeTabName(documents.GetAt(i), std::nullopt);
         }
 
         labels.push_back("  " + label + "  ");
@@ -176,15 +176,26 @@ std::vector<CursesView::Highlight> CursesView::CollectHighlights(const Document 
 {
     std::vector<Highlight> highlights;
     AddSearchHighlights(highlights, document, first, last, focused);
-    if (focused && m_Editor.GetMode() == EditMode::k_VisualBlock) {
-        Editor::Block block = m_Editor.GetBlock();
-        for (size_t row = std::max(first, block.firstRow); row <= block.lastRow && row < last; ++row) {
-            std::pair<size_t, size_t> bytes = Editor::FindBlockBytes(block, document.GetBuffer().GetLine(row));
+    if (!focused || !m_Editor.IsVisual()) {
+        return highlights;
+    }
+
+    Region region = m_Editor.GetRegion();
+    switch (region.kind) {
+    case RegionKind::k_Charwise:
+        highlights.push_back({region.from, region.to, Style::k_Visual});
+        break;
+
+    case RegionKind::k_Linewise:
+        highlights.push_back({{region.from.row, 0}, {region.to.row + 1, 0}, Style::k_Visual});
+        break;
+
+    case RegionKind::k_Block:
+        for (size_t row = std::max(first, region.from.row); row <= region.to.row && row < last; ++row) {
+            std::pair<size_t, size_t> bytes = region.FindRowBytes(row, document.GetBuffer().GetLine(row));
             highlights.push_back({{row, bytes.first}, {row, bytes.second}, Style::k_Visual});
         }
-    } else if (focused && m_Editor.IsVisual()) {
-        Editor::Selection selection = m_Editor.GetSelection();
-        highlights.push_back({selection.from, selection.to, Style::k_Visual});
+        break;
     }
 
     return highlights;
@@ -367,7 +378,7 @@ void CursesView::DoNotify()
     m_Terminal.Present();
 }
 
-std::string CursesView::MakeTabName(const Document &document, const std::string &number)
+std::string CursesView::MakeTabName(const Document &document, std::optional<size_t> number)
 {
     const std::filesystem::path &filename = document.GetFilename();
     std::string name = filename.empty() ? "[No Name]" : filename.filename().string();
@@ -382,8 +393,8 @@ std::string CursesView::MakeTabName(const Document &document, const std::string 
         name = name.substr(0, end) + std::string{k_Ellipsis};
     }
 
-    if (!number.empty()) {
-        return name + " " + number;
+    if (number) {
+        return name + " " + std::to_string(*number);
     }
 
     if (document.GetBuffer().IsModified()) {
@@ -393,19 +404,19 @@ std::string CursesView::MakeTabName(const Document &document, const std::string 
     return name;
 }
 
-std::string CursesView::FindPickNumber(const std::vector<size_t> &targets, size_t index)
+std::optional<size_t> CursesView::FindPickNumber(const std::vector<size_t> &targets, size_t index)
 {
     auto it = std::find(targets.begin(), targets.end(), index);
     if (it == targets.end()) {
-        return "";
+        return std::nullopt;
     }
 
     size_t position = static_cast<size_t>(it - targets.begin());
 
-    return std::to_string((position + 1) % 10);
+    return (position + 1) % 10;
 }
 
-std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, size_t width)
+std::vector<CursesView::Glyph> CursesView::LayoutLine(std::string_view line, size_t width)
 {
     std::vector<Glyph> glyphs;
     size_t trailing = line.find_last_not_of(" \t") + 1;
@@ -426,7 +437,7 @@ std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, s
             glyph.style = Style::k_TabMarker;
         } else if (Utf8::IsPrintable(line, i) && Utf8::GetCharWidth(line, i) <= width) {
             glyph.width = Utf8::GetCharWidth(line, i);
-            glyph.text = line.substr(i, Utf8::GetCharLength(line, i));
+            glyph.text = std::string{line.substr(i, Utf8::GetCharLength(line, i))};
         }
 
         if (col + glyph.width > width) {

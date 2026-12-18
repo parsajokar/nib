@@ -28,9 +28,4 @@ size_t Viewport::GetScrollAmount() const
     return m_ScrollAmount;
 }
 
-void Viewport::SetScrollAmount(size_t lines)
-{
-    m_ScrollAmount = lines;
-}
-
 } // namespace Nib

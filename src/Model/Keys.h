@@ -7,7 +7,6 @@ using Key = int;
 
 namespace Keys {
 
-constexpr Key k_None = -1;
 constexpr Key k_Enter = '\n';
 constexpr Key k_Escape = 27;
 constexpr Key k_Backspace = 127;

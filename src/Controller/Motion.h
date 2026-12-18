@@ -6,6 +6,7 @@
 #include "Model/Position.h"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -18,7 +19,11 @@ class Motion {
 public:
     explicit Motion(MotionKind kind);
 
-    MotionKind GetKind() const;
+    MotionKind GetKind() const
+    {
+        return m_Kind;
+    }
+
     Position FindTarget(const Editor &editor, size_t count) const;
     Position FindOperatorTarget(const Editor &editor, size_t count) const;
     bool HasTarget(const Editor &editor, size_t count) const;
@@ -149,10 +154,10 @@ public:
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
     bool DoHasTarget(const Editor &editor, size_t count) const override;
-    size_t FindCol(const Editor &editor, size_t count) const;
+    std::optional<size_t> FindCol(const Editor &editor, size_t count) const;
 
-    virtual size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const = 0;
-    virtual size_t DoStepBack(const std::string &line, size_t col) const = 0;
+    virtual std::optional<size_t> DoFindNext(std::string_view line, size_t col, std::string_view c) const = 0;
+    virtual size_t DoStepBack(std::string_view line, size_t col) const = 0;
 
     std::string m_Char;
     bool m_Till;
@@ -164,8 +169,8 @@ public:
     FindCharForwardMotion(std::string c, bool till, bool repeat);
 
 private:
-    size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const override;
-    size_t DoStepBack(const std::string &line, size_t col) const override;
+    std::optional<size_t> DoFindNext(std::string_view line, size_t col, std::string_view c) const override;
+    size_t DoStepBack(std::string_view line, size_t col) const override;
 };
 
 class FindCharBackwardMotion : public FindCharMotion {
@@ -173,8 +178,8 @@ public:
     FindCharBackwardMotion(std::string c, bool till, bool repeat);
 
 private:
-    size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const override;
-    size_t DoStepBack(const std::string &line, size_t col) const override;
+    std::optional<size_t> DoFindNext(std::string_view line, size_t col, std::string_view c) const override;
+    size_t DoStepBack(std::string_view line, size_t col) const override;
 };
 
 class MatchBracketMotion : public Motion {
@@ -187,7 +192,7 @@ private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
     bool DoHasTarget(const Editor &editor, size_t count) const override;
 
-    static Position FindMatch(const Editor &editor);
+    static std::optional<Position> FindMatch(const Editor &editor);
 };
 
 class CurrentLineMotion : public Motion {
@@ -228,10 +233,10 @@ public:
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
     bool DoHasTarget(const Editor &editor, size_t count) const override;
-    bool FindMatch(const Editor &editor, size_t count, Position &p) const;
+    std::optional<Position> FindMatch(const Editor &editor, size_t count) const;
 
-    static bool FindForward(const Buffer &buffer, const std::string &pattern, Position &p);
-    static bool FindBackward(const Buffer &buffer, const std::string &pattern, Position &p);
+    static std::optional<Position> FindForward(const Buffer &buffer, std::string_view pattern, Position from);
+    static std::optional<Position> FindBackward(const Buffer &buffer, std::string_view pattern, Position from);
 
     SearchDirection m_Direction;
 };

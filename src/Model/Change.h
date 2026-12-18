@@ -24,7 +24,10 @@ class InsertTextChange : public Change {
 public:
     InsertTextChange(Position at, std::string text);
 
-    Position GetEnd() const;
+    Position GetEnd() const
+    {
+        return m_End;
+    }
 
 private:
     void DoApply(Buffer &buffer) override;
@@ -39,7 +42,10 @@ class EraseTextChange : public Change {
 public:
     EraseTextChange(Position from, Position to);
 
-    const std::string &GetErased() const;
+    const std::string &GetErased() const
+    {
+        return m_Erased;
+    }
 
 private:
     void DoApply(Buffer &buffer) override;

@@ -18,28 +18,22 @@ bool KeyStream::StartRecording(Key reg)
         return false;
     }
 
-    m_Recording = true;
     m_Register = std::tolower(reg);
-    m_RecordedKeys = std::isupper(reg) ? m_Macros[m_Register] : std::vector<Key>{};
+    m_RecordedKeys = std::isupper(reg) ? m_Macros[*m_Register] : std::vector<Key>{};
 
     return true;
 }
 
 void KeyStream::StopRecording()
 {
-    m_Macros[m_Register] = std::move(m_RecordedKeys);
+    m_Macros[*m_Register] = std::move(m_RecordedKeys);
     m_RecordedKeys.clear();
-    m_Recording = false;
-}
-
-bool KeyStream::IsRecording() const
-{
-    return m_Recording;
+    m_Register.reset();
 }
 
 void KeyStream::Unrecord(size_t n)
 {
-    if (!m_Recording) {
+    if (!m_Register) {
         return;
     }
 
@@ -48,12 +42,12 @@ void KeyStream::Unrecord(size_t n)
 
 bool KeyStream::Play(Key reg, size_t count)
 {
-    Key name = reg == '@' ? m_LastPlayed : reg;
-    if (!IsRegister(name)) {
+    std::optional<Key> last = reg == '@' ? m_LastPlayed : reg;
+    if (!last || !IsRegister(*last)) {
         return false;
     }
 
-    name = std::tolower(name);
+    Key name = std::tolower(*last);
     auto found = m_Macros.find(name);
     if (found == m_Macros.end() || found->second.empty()) {
         return false;
@@ -70,26 +64,11 @@ void KeyStream::StopPlaying()
     m_Playbacks.clear();
 }
 
-bool KeyStream::IsPlaying() const
-{
-    return !m_Playbacks.empty();
-}
-
 void KeyStream::StartChange(std::vector<Key> keys, size_t count)
 {
     m_ChangeKeys = std::move(keys);
     m_ChangeCount = count;
     m_ChangeOpen = true;
-}
-
-void KeyStream::EndChange()
-{
-    m_ChangeOpen = false;
-}
-
-size_t KeyStream::GetChangeCount() const
-{
-    return m_ChangeCount;
 }
 
 bool KeyStream::PlayChange(size_t count)
@@ -111,21 +90,21 @@ bool KeyStream::PlayChange(size_t count)
     return true;
 }
 
-Key KeyStream::DoReadKey()
+std::optional<Key> KeyStream::DoReadKey()
 {
-    Key key = m_Playbacks.empty() ? ReadInput() : TakePlayedKey();
-    if (m_ChangeOpen && IsTypedKey(key)) {
-        m_ChangeKeys.push_back(key);
+    std::optional<Key> key = m_Playbacks.empty() ? ReadInput() : TakePlayedKey();
+    if (m_ChangeOpen && key && IsTypedKey(*key)) {
+        m_ChangeKeys.push_back(*key);
     }
 
     return key;
 }
 
-Key KeyStream::ReadInput()
+std::optional<Key> KeyStream::ReadInput()
 {
-    Key key = m_Input.ReadKey();
-    if (m_Recording && IsTypedKey(key)) {
-        m_RecordedKeys.push_back(key);
+    std::optional<Key> key = m_Input.ReadKey();
+    if (m_Register && key && IsTypedKey(*key)) {
+        m_RecordedKeys.push_back(*key);
     }
 
     return key;
@@ -162,7 +141,7 @@ bool KeyStream::IsRegister(Key reg)
 
 bool KeyStream::IsTypedKey(Key key)
 {
-    return key != Keys::k_None && key != Keys::k_Resize;
+    return key != Keys::k_Resize;
 }
 
 } // namespace Nib

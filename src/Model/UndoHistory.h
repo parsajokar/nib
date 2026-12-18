@@ -15,8 +15,16 @@ public:
     void Record(std::unique_ptr<Change> change, Position cursorBefore);
     void CloseGroup();
 
-    bool CanUndo() const;
-    bool CanRedo() const;
+    bool CanUndo() const
+    {
+        return !m_Groups.empty();
+    }
+
+    bool CanRedo() const
+    {
+        return !m_Undone.empty();
+    }
+
     Position Undo(Buffer &buffer);
     Position Redo(Buffer &buffer);
 

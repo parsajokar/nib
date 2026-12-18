@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,10 +21,27 @@ public:
     CommandParser(KeyStream &keys, Viewport &viewport);
 
     std::unique_ptr<Command> FeedKey(Key key);
-    size_t GetCount() const;
-    size_t GetKeyCount() const;
-    const std::vector<Key> &GetCommandKeys() const;
-    bool IsWaitingForChar() const;
+
+    size_t GetCount() const
+    {
+        return m_LastCount;
+    }
+
+    size_t GetKeyCount() const
+    {
+        return m_KeyCount;
+    }
+
+    const std::vector<Key> &GetCommandKeys() const
+    {
+        return m_CommandKeys;
+    }
+
+    bool IsWaitingForChar() const
+    {
+        return m_CharKey.has_value();
+    }
+
     void Reset();
 
     static size_t AddDigit(size_t number, Key digit);
@@ -35,7 +53,12 @@ private:
     std::unique_ptr<Command> FeedMotionKey(Key key);
     std::unique_ptr<Command> FeedCharKey(Key key);
     size_t TakeCount();
-    bool IsIdle() const;
+
+    bool IsIdle() const
+    {
+        return m_Count == 0 && !m_Operator && !m_CharKey;
+    }
+
     std::unique_ptr<Motion> MakeMotion(Key key) const;
 
     static bool IsMotionPrefix(Key key);
@@ -50,10 +73,10 @@ private:
     bool m_HasCount = false;
     size_t m_LastCount = 1;
     std::unique_ptr<Operator> m_Operator;
-    Key m_OperatorKey = Keys::k_None;
+    std::optional<Key> m_OperatorKey;
     size_t m_OperatorCount = 1;
-    Key m_CharKey = Keys::k_None;
-    Key m_LastFindKey = Keys::k_None;
+    std::optional<Key> m_CharKey;
+    std::optional<Key> m_LastFindKey;
     std::string m_LastFindChar;
 };
 

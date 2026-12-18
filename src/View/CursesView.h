@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,14 +66,14 @@ private:
     void DrawStatus(size_t row, size_t width);
     std::string GetStatusText() const;
 
-    static std::vector<Glyph> LayoutLine(const std::string &line, size_t width);
+    static std::vector<Glyph> LayoutLine(std::string_view line, size_t width);
     static void ApplyHighlights(std::vector<Glyph> &glyphs, size_t row, const std::vector<Highlight> &highlights);
     static Style FindHighlightStyle(const std::vector<Highlight> &highlights, Position p, Style style);
     static Position FindScreenPos(const std::vector<Glyph> &glyphs, size_t byte, size_t width);
     static size_t ComputeLineHeight(const Document &document, size_t row, size_t width);
     static size_t ComputeGutterWidth(const Document &document, size_t width);
-    static std::string MakeTabName(const Document &document, const std::string &number);
-    static std::string FindPickNumber(const std::vector<size_t> &targets, size_t index);
+    static std::string MakeTabName(const Document &document, std::optional<size_t> number);
+    static std::optional<size_t> FindPickNumber(const std::vector<size_t> &targets, size_t index);
 
     Terminal &m_Terminal;
     const Editor &m_Editor;

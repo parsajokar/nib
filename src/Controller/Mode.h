@@ -6,12 +6,14 @@
 #include "Controller/Operators.h"
 #include "Model/Editor.h"
 #include "Model/Keys.h"
+#include "Model/Region.h"
 #include "View/Viewport.h"
 
 #include <cstddef>
-#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Nib {
@@ -44,30 +46,13 @@ public:
 private:
     void DoHandleKey(Editor &editor, Key key) override;
     bool HandleSelectionKey(Editor &editor, Key key);
-    void ReplaceSelection(Editor &editor, Key key);
+    void ApplyOperator(Editor &editor, Operator &op, const Region &region, const std::vector<Key> &keys);
 
     static void ToggleVisual(Editor &editor, EditMode mode);
-    static bool ApplyEdit(Editor &editor, Key key);
-    static bool ApplyBlockEdit(Editor &editor, Key key);
-    static void DeleteBlock(Editor &editor, bool toLineEnd, bool change);
-    static std::string EraseBlock(Document &document, const Editor::Block &block);
-    static void PutOverBlock(Editor &editor, bool keepRegister);
-    static void SplitBlockTabs(Document &document, const Editor::Block &block, bool left, bool right);
-    static void YankBlock(Editor &editor);
-    static void InsertBlock(Editor &editor, bool append);
-    static void MapBlock(Editor &editor, const std::function<char32_t(char32_t)> &map);
-    static std::string MapText(const std::string &text, const std::function<char32_t(char32_t)> &map);
-    static void ApplyOperator(Editor &editor, std::unique_ptr<Operator> op, bool linewise);
-    static void JoinSelection(Editor &editor);
-    static void PutOverSelection(Editor &editor, bool keepRegister);
-    static void MapSelection(Editor &editor, const std::function<char32_t(char32_t)> &map);
-    static size_t FindLastRow(const Editor::Selection &selection);
+    static std::unique_ptr<Operator> MakeOperator(Key key, bool block);
+    static Region AdjustRegion(Key key, const Region &region);
     static std::vector<Key> MakeRepeatKeys(const Editor &editor);
-    static std::vector<Key> MakeBlockRepeatKeys(const Editor &editor);
     static void AppendMove(std::vector<Key> &keys, size_t count, Key key);
-    static char32_t ToggleCase(char32_t c);
-    static char32_t MakeLower(char32_t c);
-    static char32_t MakeUpper(char32_t c);
 
     KeyStream &m_Keys;
     CommandParser &m_Parser;
@@ -88,17 +73,16 @@ class CommandLineMode : public Mode {
 private:
     void DoHandleKey(Editor &editor, Key key) override;
     void Submit(Editor &editor);
-    void Execute(Editor &editor, const std::string &command);
+    void Execute(Editor &editor, std::string_view command);
     void Search(Editor &editor, const std::string &pattern, bool forward);
 
-    static bool Write(Editor &editor, const std::string &name);
-    static bool Edit(Editor &editor, const std::string &name);
+    static bool Write(Editor &editor, std::string_view name);
+    static bool Edit(Editor &editor, std::string_view name);
     static void Quit(Editor &editor, bool force);
-    static bool ReadFile(Editor &editor, const std::string &path);
+    static bool ReadFile(Editor &editor, std::string_view path);
 
-    static std::string Trim(const std::string &s);
-    static bool IsAllDigits(const std::string &s);
-    static size_t ParseLineNumber(const std::string &s);
+    static std::string_view Trim(std::string_view s);
+    static std::optional<size_t> ParseLineNumber(std::string_view s);
 };
 
 } // namespace Nib

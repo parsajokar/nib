@@ -21,11 +21,6 @@ InsertTextChange::InsertTextChange(Position at, std::string text):
 {
 }
 
-Position InsertTextChange::GetEnd() const
-{
-    return m_End;
-}
-
 void InsertTextChange::DoApply(Buffer &buffer)
 {
     m_End = buffer.InsertText(m_At, m_Text);
@@ -40,11 +35,6 @@ EraseTextChange::EraseTextChange(Position from, Position to):
     m_From{from},
     m_To{to}
 {
-}
-
-const std::string &EraseTextChange::GetErased() const
-{
-    return m_Erased;
 }
 
 void EraseTextChange::DoApply(Buffer &buffer)

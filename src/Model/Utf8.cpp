@@ -5,7 +5,7 @@
 
 namespace Nib {
 
-size_t Utf8::GetCharLength(const std::string &s, size_t i)
+size_t Utf8::GetCharLength(std::string_view s, size_t i)
 {
     if (i >= s.size()) {
         return 0;
@@ -33,12 +33,12 @@ size_t Utf8::GetCharLength(const std::string &s, size_t i)
     return length;
 }
 
-size_t Utf8::FindNextChar(const std::string &s, size_t i)
+size_t Utf8::FindNextChar(std::string_view s, size_t i)
 {
     return std::min(i + std::max<size_t>(GetCharLength(s, i), 1), s.size());
 }
 
-size_t Utf8::FindPrevChar(const std::string &s, size_t i)
+size_t Utf8::FindPrevChar(std::string_view s, size_t i)
 {
     if (i == 0) {
         return 0;
@@ -52,7 +52,7 @@ size_t Utf8::FindPrevChar(const std::string &s, size_t i)
     return GetCharLength(s, j) == i - j ? j : i - 1;
 }
 
-size_t Utf8::CountChars(const std::string &s, size_t from, size_t to)
+size_t Utf8::CountChars(std::string_view s, size_t from, size_t to)
 {
     size_t count = 0;
     for (size_t i = from; i < to; i = FindNextChar(s, i)) {
@@ -62,16 +62,20 @@ size_t Utf8::CountChars(const std::string &s, size_t from, size_t to)
     return count;
 }
 
-char32_t Utf8::DecodeChar(const std::string &s, size_t i)
+std::optional<char32_t> Utf8::DecodeChar(std::string_view s, size_t i)
 {
     size_t length = GetCharLength(s, i);
     if (length == 0) {
-        return k_Invalid;
+        return std::nullopt;
     }
 
     unsigned char lead = static_cast<unsigned char>(s[i]);
+    if (length == 1 && lead >= 0x80) {
+        return std::nullopt;
+    }
+
     if (length == 1) {
-        return lead < 0x80 ? lead : k_Invalid;
+        return lead;
     }
 
     char32_t c = lead & (0x7F >> length);
@@ -104,26 +108,26 @@ std::string Utf8::EncodeChar(char32_t c)
     return out;
 }
 
-bool Utf8::IsPrintable(const std::string &s, size_t i)
+bool Utf8::IsPrintable(std::string_view s, size_t i)
 {
-    char32_t c = DecodeChar(s, i);
-    if (c == k_Invalid || c < 0x20 || c == 0x7F) {
+    std::optional<char32_t> c = DecodeChar(s, i);
+    if (!c || *c < 0x20 || *c == 0x7F) {
         return false;
     }
 
-    return wcwidth(static_cast<wchar_t>(c)) >= 0;
+    return wcwidth(static_cast<wchar_t>(*c)) >= 0;
 }
 
-size_t Utf8::GetCharWidth(const std::string &s, size_t i)
+size_t Utf8::GetCharWidth(std::string_view s, size_t i)
 {
     if (!IsPrintable(s, i)) {
         return 1;
     }
 
-    return static_cast<size_t>(wcwidth(static_cast<wchar_t>(DecodeChar(s, i))));
+    return static_cast<size_t>(wcwidth(static_cast<wchar_t>(*DecodeChar(s, i))));
 }
 
-size_t Utf8::ComputeWidth(const std::string &s)
+size_t Utf8::ComputeWidth(std::string_view s)
 {
     size_t width = 0;
     for (size_t i = 0; i < s.size(); i = FindNextChar(s, i)) {
@@ -133,7 +137,7 @@ size_t Utf8::ComputeWidth(const std::string &s)
     return width;
 }
 
-size_t Utf8::ComputeColumns(const std::string &line, size_t bytes)
+size_t Utf8::ComputeColumns(std::string_view line, size_t bytes)
 {
     size_t column = 0;
     for (size_t i = 0; i < bytes && i < line.size(); i = FindNextChar(line, i)) {
@@ -143,7 +147,7 @@ size_t Utf8::ComputeColumns(const std::string &line, size_t bytes)
     return column;
 }
 
-size_t Utf8::FindColAtColumn(const std::string &line, size_t column)
+size_t Utf8::FindColAtColumn(std::string_view line, size_t column)
 {
     size_t current = 0;
     for (size_t i = 0; i < line.size(); i = FindNextChar(line, i)) {
@@ -158,7 +162,7 @@ size_t Utf8::FindColAtColumn(const std::string &line, size_t column)
     return line.size();
 }
 
-size_t Utf8::FindByteAtColumn(const std::string &line, size_t column)
+size_t Utf8::FindByteAtColumn(std::string_view line, size_t column)
 {
     size_t current = 0;
     for (size_t i = 0; i < line.size(); i = FindNextChar(line, i)) {
@@ -172,19 +176,23 @@ size_t Utf8::FindByteAtColumn(const std::string &line, size_t column)
     return line.size();
 }
 
-std::string Utf8::SplitTabAt(const std::string &line, size_t column)
+std::string Utf8::SplitTabAt(std::string_view line, size_t column)
 {
     size_t current = 0;
     for (size_t i = 0; i < line.size() && current < column; i = FindNextChar(line, i)) {
         size_t next = AdvanceColumn(line, i, current);
         if (line[i] == '\t' && column < next) {
-            return line.substr(0, i) + std::string(next - current, ' ') + line.substr(i + 1);
+            std::string split{line.substr(0, i)};
+            split.append(next - current, ' ');
+            split.append(line.substr(i + 1));
+
+            return split;
         }
 
         current = next;
     }
 
-    return line;
+    return std::string{line};
 }
 
 bool Utf8::IsContinuation(char c)
@@ -209,7 +217,7 @@ size_t Utf8::GetExpectedLength(unsigned char lead)
     return 1;
 }
 
-size_t Utf8::AdvanceColumn(const std::string &line, size_t i, size_t column)
+size_t Utf8::AdvanceColumn(std::string_view line, size_t i, size_t column)
 {
     if (line[i] == '\t') {
         return (column / k_TabStop + 1) * k_TabStop;

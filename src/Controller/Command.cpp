@@ -157,7 +157,7 @@ void OperatorCommand::DoExecute(Editor &editor, size_t count)
         to.col = Utf8::FindNextChar(buffer.GetLine(to.row), to.col);
     }
 
-    m_Operator->Apply(editor, from, to, linewise);
+    m_Operator->Apply(editor, {linewise ? RegionKind::k_Linewise : RegionKind::k_Charwise, from, to});
 }
 
 bool OperatorCommand::DoIsRepeatable() const
@@ -186,12 +186,12 @@ void PasteCommand::DoExecute(Editor &editor, size_t count)
     }
 
     Position cur = document.GetCursor();
-    if (registers.IsBlockwise()) {
+    if (registers.GetKind() == RegionKind::k_Block) {
         PasteBlock(editor, count);
         return;
     }
 
-    if (registers.IsLinewise()) {
+    if (registers.GetKind() == RegionKind::k_Linewise) {
         document.InsertLines(m_Place == PastePlace::k_AfterCursor ? cur.row + 1 : cur.row, text);
         FirstNonBlankMotion{}.MoveCursor(editor, 1);
         return;

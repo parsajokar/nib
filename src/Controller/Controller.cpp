@@ -1,6 +1,8 @@
 #include "Controller/Controller.h"
 #include "Model/Keys.h"
 
+#include <optional>
+
 namespace Nib {
 
 Controller::Controller(Editor &editor, InputSource &input, Viewport &viewport):
@@ -41,18 +43,18 @@ void Controller::Run()
     m_Editor.NotifyObservers();
 
     while (!m_Editor.IsQuitting()) {
-        Key key = m_Keys.ReadKey();
+        std::optional<Key> key = m_Keys.ReadKey();
 
-        if (key == Keys::k_None) {
+        if (!key) {
             continue;
         }
 
-        if (key == Keys::k_Resize) {
+        if (*key == Keys::k_Resize) {
             m_Editor.NotifyObservers();
             continue;
         }
 
-        GetCurrentMode().HandleKey(m_Editor, key);
+        GetCurrentMode().HandleKey(m_Editor, *key);
 
         if (m_Editor.TakeFailure()) {
             m_Keys.StopPlaying();

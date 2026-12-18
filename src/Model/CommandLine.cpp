@@ -8,16 +8,6 @@ CommandLine::CommandLine(Subject &subject):
 {
 }
 
-const std::string &CommandLine::GetText() const
-{
-    return m_Text;
-}
-
-bool CommandLine::HasTyped() const
-{
-    return m_Text.size() > 1;
-}
-
 void CommandLine::Open(char prefix)
 {
     m_Text = std::string(1, prefix);

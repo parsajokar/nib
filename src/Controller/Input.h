@@ -3,16 +3,18 @@
 
 #include "Model/Keys.h"
 
+#include <optional>
+
 namespace Nib {
 
 class InputSource {
 public:
-    Key ReadKey();
+    std::optional<Key> ReadKey();
 
     virtual ~InputSource() = default;
 
 private:
-    virtual Key DoReadKey() = 0;
+    virtual std::optional<Key> DoReadKey() = 0;
 };
 
 } // namespace Nib

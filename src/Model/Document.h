@@ -23,16 +23,45 @@ public:
 
     Document(Subject &subject, size_t id, std::filesystem::path filename);
 
-    size_t GetId() const;
-    const Buffer &GetBuffer() const;
-    Position GetCursor() const;
-    size_t GetWantCol() const;
-    const std::filesystem::path &GetFilename() const;
+    size_t GetId() const
+    {
+        return m_Id;
+    }
+
+    const Buffer &GetBuffer() const
+    {
+        return m_Buffer;
+    }
+
+    Position GetCursor() const
+    {
+        return m_Cursor;
+    }
+
+    size_t GetWantCol() const
+    {
+        return m_WantCol;
+    }
+
+    const std::filesystem::path &GetFilename() const
+    {
+        return m_Filename;
+    }
+
     bool IsSameFile(const std::filesystem::path &path) const;
-    bool IsReadOnly() const;
+
+    bool IsReadOnly() const
+    {
+        return m_ReadOnly;
+    }
 
     void MoveCursor(Position to, size_t wantCol);
-    void StartTyping();
+
+    void StartTyping()
+    {
+        m_Typing = true;
+    }
+
     void StopTyping();
 
     Position InsertText(Position at, const std::string &text);
@@ -61,7 +90,7 @@ private:
     void ClampCursor();
     size_t ComputeWantCol(size_t col) const;
 
-    static std::string FindJoinSpaces(const std::string &line, const std::string &next);
+    static std::string_view FindJoinSpaces(std::string_view line, std::string_view next);
     static std::filesystem::path MakeCanonical(const std::filesystem::path &path);
     static bool IsFileReadOnly(const std::filesystem::path &path);
 

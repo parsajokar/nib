@@ -5,6 +5,8 @@
 #include "Model/Keys.h"
 #include "View/Terminal.h"
 
+#include <optional>
+
 namespace Nib {
 
 class CursesInput : public InputSource {
@@ -12,7 +14,7 @@ public:
     explicit CursesInput(Terminal &terminal);
 
 private:
-    Key DoReadKey() override;
+    std::optional<Key> DoReadKey() override;
 
     Terminal &m_Terminal;
 };

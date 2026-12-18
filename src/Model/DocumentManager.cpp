@@ -19,31 +19,6 @@ DocumentManager::DocumentManager(Subject &subject, StatusLine &status, const std
     m_Current = 0;
 }
 
-Document &DocumentManager::GetCurrent()
-{
-    return *m_Documents[m_Current];
-}
-
-const Document &DocumentManager::GetCurrent() const
-{
-    return *m_Documents[m_Current];
-}
-
-const Document &DocumentManager::GetAt(size_t index) const
-{
-    return *m_Documents[index];
-}
-
-size_t DocumentManager::GetCurrentIndex() const
-{
-    return m_Current;
-}
-
-size_t DocumentManager::GetCount() const
-{
-    return m_Documents.size();
-}
-
 const Document *DocumentManager::FindUnsaved() const
 {
     if (GetCurrent().GetBuffer().IsModified()) {
@@ -90,17 +65,18 @@ std::vector<size_t> DocumentManager::FindMergeTargets() const
 
 bool DocumentManager::Open(const std::filesystem::path &filename)
 {
-    size_t index = Find(filename);
-    if (index == m_Documents.size()) {
+    std::optional<size_t> index = Find(filename);
+    if (!index) {
         if (!Document::IsFileReadable(filename)) {
             m_Status.ShowMessage("Do not have permission to open the file");
             return false;
         }
 
+        index = m_Documents.size();
         m_Documents.push_back(std::make_unique<Document>(m_Subject, m_NextId++, filename));
     }
 
-    m_Current = index;
+    m_Current = *index;
 
     return true;
 }
@@ -148,7 +124,7 @@ void DocumentManager::UnmergeCurrent()
     m_Joined.erase(m_Documents[FindTabStart(m_Current)]->GetId());
 }
 
-size_t DocumentManager::Find(const std::filesystem::path &filename) const
+std::optional<size_t> DocumentManager::Find(const std::filesystem::path &filename) const
 {
     for (size_t i = 0; i < m_Documents.size(); ++i) {
         if (m_Documents[i]->IsSameFile(filename)) {
@@ -156,7 +132,7 @@ size_t DocumentManager::Find(const std::filesystem::path &filename) const
         }
     }
 
-    return m_Documents.size();
+    return std::nullopt;
 }
 
 void DocumentManager::AddUnnamed()

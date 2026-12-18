@@ -19,131 +19,46 @@ Editor::Editor(const std::vector<std::filesystem::path> &filenames):
     }
 }
 
-Document &Editor::GetDocument()
-{
-    return m_Documents.GetCurrent();
-}
-
-const Document &Editor::GetDocument() const
-{
-    return m_Documents.GetCurrent();
-}
-
-const DocumentManager &Editor::GetDocuments() const
-{
-    return m_Documents;
-}
-
-const Document *Editor::FindUnsavedDocument() const
-{
-    return m_Documents.FindUnsaved();
-}
-
-InsertSession &Editor::GetInsertSession()
-{
-    return m_Insert;
-}
-
-ReplaceSession &Editor::GetReplaceSession()
-{
-    return m_Replace;
-}
-
-CommandLine &Editor::GetCommandLine()
-{
-    return m_CommandLine;
-}
-
-const CommandLine &Editor::GetCommandLine() const
-{
-    return m_CommandLine;
-}
-
-StatusLine &Editor::GetStatusLine()
-{
-    return m_Status;
-}
-
-const StatusLine &Editor::GetStatusLine() const
-{
-    return m_Status;
-}
-
-Registers &Editor::GetRegisters()
-{
-    return m_Registers;
-}
-
-LastSearch &Editor::GetLastSearch()
-{
-    return m_Search;
-}
-
-const LastSearch &Editor::GetLastSearch() const
-{
-    return m_Search;
-}
-
-EditMode Editor::GetMode() const
-{
-    return m_Mode;
-}
-
-bool Editor::IsVisual() const
-{
-    return m_Mode == EditMode::k_Visual || m_Mode == EditMode::k_VisualLine || m_Mode == EditMode::k_VisualBlock;
-}
-
-Editor::Selection Editor::GetSelection() const
+Region Editor::GetRegion() const
 {
     const Buffer &buffer = GetDocument().GetBuffer();
-    Position first = std::min(m_VisualAnchor, GetDocument().GetCursor());
-    Position last = std::max(m_VisualAnchor, GetDocument().GetCursor());
+    Position cursor = GetDocument().GetCursor();
+    Position first = std::min(m_VisualAnchor, cursor);
+    Position last = std::max(m_VisualAnchor, cursor);
     if (m_Mode == EditMode::k_VisualLine) {
-        return {{first.row, 0}, {last.row + 1, 0}, true};
+        return {RegionKind::k_Linewise, {first.row, 0}, {last.row, 0}};
+    }
+
+    if (m_Mode == EditMode::k_VisualBlock) {
+        std::pair<size_t, size_t> anchorColumns = FindCharColumns(buffer.GetLine(m_VisualAnchor.row), m_VisualAnchor.col);
+        std::pair<size_t, size_t> cursorColumns = FindCharColumns(buffer.GetLine(cursor.row), cursor.col);
+        size_t left = std::min(anchorColumns.first, cursorColumns.first);
+        size_t right = std::max(anchorColumns.second, cursorColumns.second);
+
+        return {RegionKind::k_Block, {first.row, 0}, {last.row, 0}, left, right, GetDocument().GetWantCol() == Document::k_EndOfLine};
     }
 
     const std::string &line = buffer.GetLine(last.row);
     if (last.col < line.size()) {
-        return {first, {last.row, Utf8::FindNextChar(line, last.col)}, false};
+        return {RegionKind::k_Charwise, first, {last.row, Utf8::FindNextChar(line, last.col)}};
     }
 
     if (last.row + 1 < buffer.GetLineCount()) {
-        return {first, {last.row + 1, 0}, false};
+        return {RegionKind::k_Charwise, first, {last.row + 1, 0}};
     }
 
-    return {first, {last.row, line.size()}, false};
-}
-
-Editor::Block Editor::GetBlock() const
-{
-    const Buffer &buffer = GetDocument().GetBuffer();
-    Position cursor = GetDocument().GetCursor();
-    std::pair<size_t, size_t> anchorColumns = FindCharColumns(buffer.GetLine(m_VisualAnchor.row), m_VisualAnchor.col);
-    std::pair<size_t, size_t> cursorColumns = FindCharColumns(buffer.GetLine(cursor.row), cursor.col);
-
-    return {
-        std::min(m_VisualAnchor.row, cursor.row),
-        std::max(m_VisualAnchor.row, cursor.row),
-        std::min(anchorColumns.first, cursorColumns.first),
-        std::max(anchorColumns.second, cursorColumns.second),
-        GetDocument().GetWantCol() == Document::k_EndOfLine
-    };
-}
-
-bool Editor::IsQuitting() const
-{
-    return m_Quit;
-}
-
-bool Editor::IsPicking() const
-{
-    return m_Picking;
+    return {RegionKind::k_Charwise, first, {last.row, line.size()}};
 }
 
 void Editor::EnterInsert(size_t count)
 {
     StartInsert(count, false);
+}
+
+void Editor::EnterBlockInsert(const Region &region, bool append)
+{
+    StartInsert(1, false);
+    m_Insert.TargetBlock(region, append);
 }
 
 void Editor::OpenLineBelow(size_t count)
@@ -180,8 +95,6 @@ void Editor::EnterReplace(size_t count)
 
 void Editor::EnterNormal()
 {
-    std::string typed = m_Insert.GetTyped();
-    bool blockInsert = m_Mode == EditMode::k_Insert && m_BlockInsert.active;
     if (m_Mode == EditMode::k_Insert) {
         m_Insert.Finish();
     }
@@ -197,9 +110,6 @@ void Editor::EnterNormal()
     m_Status.ClearMessage();
     m_Mode = EditMode::k_Normal;
     GetDocument().StopTyping();
-    if (blockInsert) {
-        FinishBlockInsert(typed);
-    }
 
     NotifyObservers();
 }
@@ -255,11 +165,6 @@ void Editor::ReselectVisual()
     NotifyObservers();
 }
 
-void Editor::StartBlockInsert(size_t lastRow, size_t column, bool toLineEnd, bool pad)
-{
-    m_BlockInsert = {true, GetDocument().GetCursor(), lastRow, column, toLineEnd, pad};
-}
-
 void Editor::EnterCommandLine(char prefix)
 {
     m_Mode = EditMode::k_CommandLine;
@@ -277,11 +182,6 @@ std::string Editor::LeaveCommandLine()
     NotifyObservers();
 
     return typed;
-}
-
-void Editor::Quit()
-{
-    m_Quit = true;
 }
 
 bool Editor::OpenDocument(const std::filesystem::path &filename)
@@ -336,11 +236,6 @@ void Editor::CloseDocument()
     NotifyObservers();
 }
 
-void Editor::CancelClose()
-{
-    m_ClosePending = false;
-}
-
 void Editor::ToggleSplitView()
 {
     if (m_Picking) {
@@ -390,30 +285,12 @@ void Editor::CancelPicking()
     m_Status.ClearMessage();
 }
 
-void Editor::ReportFailure()
-{
-    m_Failed = true;
-}
-
-bool Editor::HasFailed() const
-{
-    return m_Failed;
-}
-
 bool Editor::TakeFailure()
 {
     bool failed = m_Failed;
     m_Failed = false;
 
     return failed;
-}
-
-std::pair<size_t, size_t> Editor::FindBlockBytes(const Block &block, const std::string &line)
-{
-    size_t start = Utf8::FindByteAtColumn(line, block.left);
-    size_t end = block.toLineEnd ? line.size() : Utf8::FindByteAtColumn(line, block.right);
-
-    return {start, std::max(start, end)};
 }
 
 void Editor::StartInsert(size_t count, bool opensLine)
@@ -435,26 +312,7 @@ Position Editor::ClampToBuffer(Position p) const
     return p;
 }
 
-void Editor::FinishBlockInsert(const std::string &typed)
-{
-    m_BlockInsert.active = false;
-    if (typed.empty() || typed.find('\n') != std::string::npos) {
-        return;
-    }
-
-    Document &document = GetDocument();
-    for (size_t row = m_BlockInsert.start.row + 1; row <= m_BlockInsert.lastRow; ++row) {
-        if (m_BlockInsert.toLineEnd) {
-            document.InsertText(document.GetBuffer().GetLineEnd(row), typed);
-        } else {
-            document.InsertAtColumn(row, m_BlockInsert.column, typed, m_BlockInsert.pad);
-        }
-    }
-
-    document.MoveCursor(m_BlockInsert.start, m_BlockInsert.start.col);
-}
-
-std::pair<size_t, size_t> Editor::FindCharColumns(const std::string &line, size_t col)
+std::pair<size_t, size_t> Editor::FindCharColumns(std::string_view line, size_t col)
 {
     size_t start = Utf8::ComputeColumns(line, col);
     size_t end = col < line.size() ? Utf8::ComputeColumns(line, Utf8::FindNextChar(line, col)) : start + 1;

@@ -12,21 +12,6 @@ Buffer::Buffer():
 {
 }
 
-size_t Buffer::GetLineCount() const
-{
-    return m_Lines.size();
-}
-
-const std::string &Buffer::GetLine(size_t row) const
-{
-    return m_Lines.at(row);
-}
-
-Position Buffer::GetLineEnd(size_t row) const
-{
-    return {row, m_Lines.at(row).size()};
-}
-
 size_t Buffer::GetLastCol(size_t row) const
 {
     const std::string &line = m_Lines.at(row);
@@ -60,16 +45,6 @@ std::string Buffer::GetText(Position from, Position to) const
     }
 
     return text;
-}
-
-bool Buffer::IsModified() const
-{
-    return m_Modified;
-}
-
-void Buffer::MarkSaved()
-{
-    m_Modified = false;
 }
 
 bool Buffer::Load(const std::filesystem::path &path)

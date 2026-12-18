@@ -21,7 +21,7 @@ std::unique_ptr<Command> CommandParser::FeedKey(Key key)
     }
 
     ++m_KeyCount;
-    if (m_CharKey != Keys::k_None) {
+    if (m_CharKey) {
         m_CommandKeys.push_back(key);
         return FeedCharKey(key);
     }
@@ -40,32 +40,12 @@ std::unique_ptr<Command> CommandParser::FeedKey(Key key)
     return FeedMotionKey(key);
 }
 
-size_t CommandParser::GetCount() const
-{
-    return m_LastCount;
-}
-
-size_t CommandParser::GetKeyCount() const
-{
-    return m_KeyCount;
-}
-
-const std::vector<Key> &CommandParser::GetCommandKeys() const
-{
-    return m_CommandKeys;
-}
-
-bool CommandParser::IsWaitingForChar() const
-{
-    return m_CharKey != Keys::k_None;
-}
-
 void CommandParser::Reset()
 {
     m_Count = 0;
     m_HasCount = false;
     m_Operator.reset();
-    m_CharKey = Keys::k_None;
+    m_CharKey.reset();
 }
 
 size_t CommandParser::AddDigit(size_t number, Key digit)
@@ -252,8 +232,8 @@ std::unique_ptr<Command> CommandParser::FeedMotionKey(Key key)
 
 std::unique_ptr<Command> CommandParser::FeedCharKey(Key key)
 {
-    Key charKey = m_CharKey;
-    m_CharKey = Keys::k_None;
+    Key charKey = *m_CharKey;
+    m_CharKey.reset();
     std::unique_ptr<Operator> op = std::move(m_Operator);
     if (key == Keys::k_Escape || key < 0 || key > 0x10FFFF) {
         return nullptr;
@@ -354,20 +334,15 @@ std::unique_ptr<Motion> CommandParser::MakeMotion(Key key) const
         return std::make_unique<SearchMotion>(SearchDirection::k_Opposite);
 
     case ';':
-        if (m_LastFindKey == Keys::k_None) {
+        if (!m_LastFindKey) {
             return nullptr;
         }
 
-        return MakeFindMotion(m_LastFindKey, m_LastFindChar, true);
+        return MakeFindMotion(*m_LastFindKey, m_LastFindChar, true);
 
     default:
         return nullptr;
     }
-}
-
-bool CommandParser::IsIdle() const
-{
-    return m_Count == 0 && !m_Operator && m_CharKey == Keys::k_None;
 }
 
 bool CommandParser::IsMotionPrefix(Key key)

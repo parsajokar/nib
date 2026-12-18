@@ -7,6 +7,7 @@
 #include "Model/LastSearch.h"
 #include "Model/Observer.h"
 #include "Model/Position.h"
+#include "Model/Region.h"
 #include "Model/Registers.h"
 #include "Model/Session.h"
 #include "Model/StatusLine.h"
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,43 +34,97 @@ enum class EditMode {
 
 class Editor : public Subject {
 public:
-    struct Selection {
-        Position from;
-        Position to;
-        bool linewise;
-    };
-
-    struct Block {
-        size_t firstRow;
-        size_t lastRow;
-        size_t left;
-        size_t right;
-        bool toLineEnd;
-    };
-
     explicit Editor(const std::vector<std::filesystem::path> &filenames);
 
-    Document &GetDocument();
-    const Document &GetDocument() const;
-    const DocumentManager &GetDocuments() const;
-    const Document *FindUnsavedDocument() const;
-    InsertSession &GetInsertSession();
-    ReplaceSession &GetReplaceSession();
-    CommandLine &GetCommandLine();
-    const CommandLine &GetCommandLine() const;
-    StatusLine &GetStatusLine();
-    const StatusLine &GetStatusLine() const;
-    Registers &GetRegisters();
-    LastSearch &GetLastSearch();
-    const LastSearch &GetLastSearch() const;
-    EditMode GetMode() const;
-    bool IsVisual() const;
-    Selection GetSelection() const;
-    Block GetBlock() const;
-    bool IsQuitting() const;
-    bool IsPicking() const;
+    Document &GetDocument()
+    {
+        return m_Documents.GetCurrent();
+    }
+
+    const Document &GetDocument() const
+    {
+        return m_Documents.GetCurrent();
+    }
+
+    const DocumentManager &GetDocuments() const
+    {
+        return m_Documents;
+    }
+
+    const Document *FindUnsavedDocument() const
+    {
+        return m_Documents.FindUnsaved();
+    }
+
+    InsertSession &GetInsertSession()
+    {
+        return m_Insert;
+    }
+
+    ReplaceSession &GetReplaceSession()
+    {
+        return m_Replace;
+    }
+
+    CommandLine &GetCommandLine()
+    {
+        return m_CommandLine;
+    }
+
+    const CommandLine &GetCommandLine() const
+    {
+        return m_CommandLine;
+    }
+
+    StatusLine &GetStatusLine()
+    {
+        return m_Status;
+    }
+
+    const StatusLine &GetStatusLine() const
+    {
+        return m_Status;
+    }
+
+    Registers &GetRegisters()
+    {
+        return m_Registers;
+    }
+
+    LastSearch &GetLastSearch()
+    {
+        return m_Search;
+    }
+
+    const LastSearch &GetLastSearch() const
+    {
+        return m_Search;
+    }
+
+    EditMode GetMode() const
+    {
+        return m_Mode;
+    }
+
+    bool IsVisual() const
+    {
+        return m_Mode == EditMode::k_Visual || m_Mode == EditMode::k_VisualLine || m_Mode == EditMode::k_VisualBlock;
+    }
+
+    Region GetRegion() const;
+
+    bool IsQuitting() const
+    {
+        return m_Quit;
+    }
+
+    bool IsPicking() const
+    {
+        return m_Picking;
+    }
 
     void EnterInsert(size_t count);
+    void EnterBlockInsert(const Region &region, bool append);
     void OpenLineBelow(size_t count);
     void OpenLineAbove(size_t count);
     void EnterReplace(size_t count);
@@ -77,25 +133,39 @@ public:
     void SwapVisualEnds();
     void SwapBlockSides();
     void ReselectVisual();
-    void StartBlockInsert(size_t lastRow, size_t column, bool toLineEnd, bool pad);
     void EnterCommandLine(char prefix);
     std::string LeaveCommandLine();
-    void Quit();
+
+    void Quit()
+    {
+        m_Quit = true;
+    }
 
     bool OpenDocument(const std::filesystem::path &filename);
     void SwitchToNextDocument(size_t count);
     void SwitchToPreviousDocument(size_t count);
     void CloseDocument();
-    void CancelClose();
+
+    void CancelClose()
+    {
+        m_ClosePending = false;
+    }
+
     void ToggleSplitView();
     void MergeWithTab(size_t number);
     void CancelPicking();
 
-    void ReportFailure();
-    bool HasFailed() const;
-    bool TakeFailure();
+    void ReportFailure()
+    {
+        m_Failed = true;
+    }
 
-    static std::pair<size_t, size_t> FindBlockBytes(const Block &block, const std::string &line);
+    bool HasFailed() const
+    {
+        return m_Failed;
+    }
+
+    bool TakeFailure();
 
 private:
     struct LastVisual {
@@ -104,20 +174,10 @@ private:
         EditMode mode;
     };
 
-    struct BlockInsert {
-        bool active;
-        Position start;
-        size_t lastRow;
-        size_t column;
-        bool toLineEnd;
-        bool pad;
-    };
-
     void StartInsert(size_t count, bool opensLine);
     Position ClampToBuffer(Position p) const;
-    void FinishBlockInsert(const std::string &typed);
 
-    static std::pair<size_t, size_t> FindCharColumns(const std::string &line, size_t col);
+    static std::pair<size_t, size_t> FindCharColumns(std::string_view line, size_t col);
     void ShowDocumentInfo();
 
     StatusLine m_Status;
@@ -130,7 +190,6 @@ private:
     EditMode m_Mode = EditMode::k_Normal;
     Position m_VisualAnchor;
     std::map<size_t, LastVisual> m_LastVisuals;
-    BlockInsert m_BlockInsert{};
     bool m_Quit = false;
     bool m_Failed = false;
     bool m_ClosePending = false;

@@ -2,7 +2,7 @@
 
 namespace Nib {
 
-Key InputSource::ReadKey()
+std::optional<Key> InputSource::ReadKey()
 {
     return DoReadKey();
 }

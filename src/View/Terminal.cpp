@@ -13,9 +13,7 @@ namespace Nib {
 
 Terminal::Terminal()
 {
-    Rgb fg{};
-    Rgb bg{};
-    bool known = QueryThemeColors(fg, bg);
+    std::optional<Theme> theme = QueryTheme();
 
     initscr();
     raw();
@@ -27,7 +25,7 @@ Terminal::Terminal()
     if (has_colors()) {
         start_color();
         use_default_colors();
-        InitPalette(known, fg, bg);
+        InitPalette(theme);
     }
 }
 
@@ -46,12 +44,12 @@ int Terminal::GetCols() const
     return COLS;
 }
 
-Key Terminal::ReadKey()
+std::optional<Key> Terminal::ReadKey()
 {
     wint_t ch = 0;
     int result = wget_wch(stdscr, &ch);
     if (result == ERR) {
-        return Keys::k_None;
+        return std::nullopt;
     }
 
     if (result == KEY_CODE_YES) {
@@ -66,7 +64,7 @@ Key Terminal::ReadKey()
             return Keys::k_Enter;
 
         default:
-            return Keys::k_None;
+            return std::nullopt;
         }
     }
 
@@ -214,7 +212,7 @@ Terminal::Look Terminal::GetLook(Style style) const
     return {-1, -1, false};
 }
 
-void Terminal::InitPalette(bool known, Rgb fg, Rgb bg)
+void Terminal::InitPalette(std::optional<Theme> theme)
 {
     bool rich = COLORS >= 256;
     m_Fill = rich ? 234 : COLOR_BLACK;
@@ -223,10 +221,12 @@ void Terminal::InitPalette(bool known, Rgb fg, Rgb bg)
     m_Grey = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
     m_CursorLine = rich ? 236 : -1;
     m_Visual = rich ? 239 : COLOR_WHITE;
-    if (!rich || !known) {
+    if (!rich || !theme) {
         return;
     }
 
+    Rgb fg = theme->fg;
+    Rgb bg = theme->bg;
     int away = bg.r + bg.g + bg.b < fg.r + fg.g + fg.b ? -1 : 1;
     m_Fill = FindNearestColor(Shade(bg, k_FillShade * away));
     if (m_Fill == FindNearestColor(bg)) {
@@ -240,15 +240,15 @@ void Terminal::InitPalette(bool known, Rgb fg, Rgb bg)
     m_Visual = FindNearestColor(Mix(bg, fg, k_VisualMix));
 }
 
-bool Terminal::QueryThemeColors(Rgb &fg, Rgb &bg)
+std::optional<Terminal::Theme> Terminal::QueryTheme()
 {
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
-        return false;
+        return std::nullopt;
     }
 
     termios saved{};
     if (tcgetattr(STDIN_FILENO, &saved) != 0) {
-        return false;
+        return std::nullopt;
     }
 
     termios quiet = saved;
@@ -276,14 +276,20 @@ bool Terminal::QueryThemeColors(Rgb &fg, Rgb &bg)
 
     tcsetattr(STDIN_FILENO, TCSANOW, &saved);
 
-    return ParseColor(reply, "\033]10;rgb:", fg) && ParseColor(reply, "\033]11;rgb:", bg);
+    std::optional<Rgb> fg = ParseColor(reply, "\033]10;rgb:");
+    std::optional<Rgb> bg = ParseColor(reply, "\033]11;rgb:");
+    if (!fg || !bg) {
+        return std::nullopt;
+    }
+
+    return Theme{*fg, *bg};
 }
 
-bool Terminal::ParseColor(const std::string &reply, const std::string &prefix, Rgb &color)
+std::optional<Terminal::Rgb> Terminal::ParseColor(const std::string &reply, std::string_view prefix)
 {
     size_t start = reply.find(prefix);
     if (start == std::string::npos) {
-        return false;
+        return std::nullopt;
     }
 
     int channels[3];
@@ -291,16 +297,14 @@ bool Terminal::ParseColor(const std::string &reply, const std::string &prefix, R
     for (int &channel : channels) {
         size_t end = reply.find_first_not_of("0123456789abcdefABCDEF", pos);
         if (end == std::string::npos || end == pos) {
-            return false;
+            return std::nullopt;
         }
 
         channel = ParseChannel(reply.substr(pos, end - pos));
         pos = end + 1;
     }
 
-    color = {channels[0], channels[1], channels[2]};
-
-    return true;
+    return Rgb{channels[0], channels[1], channels[2]};
 }
 
 int Terminal::ParseChannel(const std::string &hex)

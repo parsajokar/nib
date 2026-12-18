@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace Nib {
@@ -16,16 +17,34 @@ public:
 
     bool StartRecording(Key reg);
     void StopRecording();
-    bool IsRecording() const;
+
+    bool IsRecording() const
+    {
+        return m_Register.has_value();
+    }
+
     void Unrecord(size_t n);
 
     bool Play(Key reg, size_t count);
     void StopPlaying();
-    bool IsPlaying() const;
+
+    bool IsPlaying() const
+    {
+        return !m_Playbacks.empty();
+    }
 
     void StartChange(std::vector<Key> keys, size_t count);
-    void EndChange();
-    size_t GetChangeCount() const;
+
+    void EndChange()
+    {
+        m_ChangeOpen = false;
+    }
+
+    size_t GetChangeCount() const
+    {
+        return m_ChangeCount;
+    }
+
     bool PlayChange(size_t count);
 
 private:
@@ -35,8 +54,8 @@ private:
         size_t repeats = 1;
     };
 
-    Key DoReadKey() override;
-    Key ReadInput();
+    std::optional<Key> DoReadKey() override;
+    std::optional<Key> ReadInput();
     Key TakePlayedKey();
     void DropFinished();
 
@@ -45,11 +64,10 @@ private:
 
     InputSource &m_Input;
     std::map<Key, std::vector<Key>> m_Macros;
-    bool m_Recording = false;
-    Key m_Register = Keys::k_None;
+    std::optional<Key> m_Register;
     std::vector<Key> m_RecordedKeys;
     std::vector<Playback> m_Playbacks;
-    Key m_LastPlayed = Keys::k_None;
+    std::optional<Key> m_LastPlayed;
     std::vector<Key> m_ChangeKeys;
     size_t m_ChangeCount = 1;
     bool m_ChangeOpen = false;

@@ -11,7 +11,11 @@ public:
     size_t GetTop() const;
     void ScrollTo(size_t top);
     size_t GetScrollAmount() const;
-    void SetScrollAmount(size_t lines);
+
+    void SetScrollAmount(size_t lines)
+    {
+        m_ScrollAmount = lines;
+    }
 
     virtual ~Viewport() = default;
 

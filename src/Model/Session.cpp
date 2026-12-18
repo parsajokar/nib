@@ -15,11 +15,28 @@ void InsertSession::Start(Document &document, size_t count, bool opensLine)
     m_Count = std::max<size_t>(count, 1);
     m_OpensLine = opensLine;
     m_AutoIndent = 0;
+    m_Block.reset();
 }
 
-const std::string &InsertSession::GetTyped() const
+void InsertSession::TargetBlock(const Region &region, bool append)
 {
-    return m_Typed;
+    size_t row = region.from.row;
+    size_t column = append ? region.right : region.left;
+    bool toLineEnd = append && region.toLineEnd;
+    if (!toLineEnd) {
+        for (size_t r = row; r <= region.to.row; ++r) {
+            m_Document->SplitTabAt(r, column);
+        }
+
+        if (append) {
+            m_Document->InsertAtColumn(row, column, "", true);
+        }
+    }
+
+    const std::string &line = m_Document->GetBuffer().GetLine(row);
+    size_t col = toLineEnd ? line.size() : Utf8::FindByteAtColumn(line, column);
+    m_Document->MoveCursor({row, col}, col);
+    m_Block = BlockTarget{{row, col}, region.to.row, column, toLineEnd, append};
 }
 
 void InsertSession::Type(const std::string &text)
@@ -75,6 +92,11 @@ void InsertSession::Finish()
         m_Document->InsertAtCursor(text);
     }
 
+    if (m_Block && !m_Typed.empty() && m_Typed.find('\n') == std::string::npos) {
+        CopyToBlock();
+    }
+
+    m_Block.reset();
     m_Typed.clear();
 }
 
@@ -88,6 +110,20 @@ void InsertSession::RemoveUnusedIndent()
     m_Document->EraseText({row, 0}, {row, m_AutoIndent});
     m_Typed.erase(m_Typed.size() - m_AutoIndent);
     m_AutoIndent = 0;
+}
+
+void InsertSession::CopyToBlock()
+{
+    m_Document->StopTyping();
+    for (size_t row = m_Block->start.row + 1; row <= m_Block->lastRow; ++row) {
+        if (m_Block->toLineEnd) {
+            m_Document->InsertText(m_Document->GetBuffer().GetLineEnd(row), m_Typed);
+        } else {
+            m_Document->InsertAtColumn(row, m_Block->column, m_Typed, m_Block->pad);
+        }
+    }
+
+    m_Document->MoveCursor(m_Block->start, m_Block->start.col);
 }
 
 void ReplaceSession::Start(Document &document, size_t count)

@@ -8,11 +8,31 @@ namespace Nib {
 class LastSearch {
 public:
     void Set(std::string pattern, bool forward);
-    const std::string &GetPattern() const;
-    bool IsForward() const;
-    bool IsHighlighted() const;
-    void ShowHighlight();
-    void HideHighlight();
+
+    const std::string &GetPattern() const
+    {
+        return m_Pattern;
+    }
+
+    bool IsForward() const
+    {
+        return m_Forward;
+    }
+
+    bool IsHighlighted() const
+    {
+        return m_Highlighted;
+    }
+
+    void ShowHighlight()
+    {
+        m_Highlighted = true;
+    }
+
+    void HideHighlight()
+    {
+        m_Highlighted = false;
+    }
 
 private:
     std::string m_Pattern;

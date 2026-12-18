@@ -24,16 +24,6 @@ void UndoHistory::CloseGroup()
     m_Open = Group{};
 }
 
-bool UndoHistory::CanUndo() const
-{
-    return !m_Groups.empty();
-}
-
-bool UndoHistory::CanRedo() const
-{
-    return !m_Undone.empty();
-}
-
 Position UndoHistory::Undo(Buffer &buffer)
 {
     auto &changes = m_Groups.back().changes;

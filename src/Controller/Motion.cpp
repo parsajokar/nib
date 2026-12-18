@@ -13,11 +13,6 @@ Motion::Motion(MotionKind kind):
 {
 }
 
-MotionKind Motion::GetKind() const
-{
-    return m_Kind;
-}
-
 Position Motion::FindTarget(const Editor &editor, size_t count) const
 {
     return DoFindTarget(editor, std::max<size_t>(count, 1));
@@ -369,38 +364,35 @@ FindCharMotion::FindCharMotion(MotionKind kind, std::string c, bool till, bool r
 Position FindCharMotion::DoFindTarget(const Editor &editor, size_t count) const
 {
     Position cur = editor.GetDocument().GetCursor();
-    size_t col = FindCol(editor, count);
-    if (col != std::string::npos) {
-        cur.col = col;
-    }
+    cur.col = FindCol(editor, count).value_or(cur.col);
 
     return cur;
 }
 
 bool FindCharMotion::DoHasTarget(const Editor &editor, size_t count) const
 {
-    return FindCol(editor, count) != std::string::npos;
+    return FindCol(editor, count).has_value();
 }
 
-size_t FindCharMotion::FindCol(const Editor &editor, size_t count) const
+std::optional<size_t> FindCharMotion::FindCol(const Editor &editor, size_t count) const
 {
     const Document &document = editor.GetDocument();
     Position cur = document.GetCursor();
     const std::string &line = document.GetBuffer().GetLine(cur.row);
-    size_t col = cur.col;
+    std::optional<size_t> col = cur.col;
     if (m_Till && m_Repeat) {
-        size_t next = DoFindNext(line, col, m_Char);
-        if (next != std::string::npos && DoStepBack(line, next) == col) {
+        std::optional<size_t> next = DoFindNext(line, cur.col, m_Char);
+        if (next && DoStepBack(line, *next) == cur.col) {
             col = next;
         }
     }
 
-    for (size_t i = 0; i < count && col != std::string::npos; ++i) {
-        col = DoFindNext(line, col, m_Char);
+    for (size_t i = 0; i < count && col; ++i) {
+        col = DoFindNext(line, *col, m_Char);
     }
 
-    if (m_Till && col != std::string::npos) {
-        col = DoStepBack(line, col);
+    if (m_Till && col) {
+        col = DoStepBack(line, *col);
     }
 
     return col;
@@ -411,12 +403,17 @@ FindCharForwardMotion::FindCharForwardMotion(std::string c, bool till, bool repe
 {
 }
 
-size_t FindCharForwardMotion::DoFindNext(const std::string &line, size_t col, const std::string &c) const
+std::optional<size_t> FindCharForwardMotion::DoFindNext(std::string_view line, size_t col, std::string_view c) const
 {
-    return line.find(c, Utf8::FindNextChar(line, col));
+    size_t next = line.find(c, Utf8::FindNextChar(line, col));
+    if (next == std::string_view::npos) {
+        return std::nullopt;
+    }
+
+    return next;
 }
 
-size_t FindCharForwardMotion::DoStepBack(const std::string &line, size_t col) const
+size_t FindCharForwardMotion::DoStepBack(std::string_view line, size_t col) const
 {
     return Utf8::FindPrevChar(line, col);
 }
@@ -426,12 +423,17 @@ FindCharBackwardMotion::FindCharBackwardMotion(std::string c, bool till, bool re
 {
 }
 
-size_t FindCharBackwardMotion::DoFindNext(const std::string &line, size_t col, const std::string &c) const
+std::optional<size_t> FindCharBackwardMotion::DoFindNext(std::string_view line, size_t col, std::string_view c) const
 {
-    return col == 0 ? std::string::npos : line.rfind(c, col - 1);
+    size_t next = col == 0 ? std::string_view::npos : line.rfind(c, col - 1);
+    if (next == std::string_view::npos) {
+        return std::nullopt;
+    }
+
+    return next;
 }
 
-size_t FindCharBackwardMotion::DoStepBack(const std::string &line, size_t col) const
+size_t FindCharBackwardMotion::DoStepBack(std::string_view line, size_t col) const
 {
     return Utf8::FindNextChar(line, col);
 }
@@ -443,15 +445,15 @@ MatchBracketMotion::MatchBracketMotion():
 
 Position MatchBracketMotion::DoFindTarget(const Editor &editor, size_t) const
 {
-    return FindMatch(editor);
+    return FindMatch(editor).value_or(editor.GetDocument().GetCursor());
 }
 
 bool MatchBracketMotion::DoHasTarget(const Editor &editor, size_t) const
 {
-    return FindMatch(editor) != editor.GetDocument().GetCursor();
+    return FindMatch(editor).has_value();
 }
 
-Position MatchBracketMotion::FindMatch(const Editor &editor)
+std::optional<Position> MatchBracketMotion::FindMatch(const Editor &editor)
 {
     const Document &document = editor.GetDocument();
     const Buffer &buffer = document.GetBuffer();
@@ -459,7 +461,7 @@ Position MatchBracketMotion::FindMatch(const Editor &editor)
     const std::string &line = buffer.GetLine(cur.row);
     size_t col = line.find_first_of(k_Brackets, cur.col);
     if (col == std::string::npos) {
-        return cur;
+        return std::nullopt;
     }
 
     char bracket = line[col];
@@ -484,7 +486,7 @@ Position MatchBracketMotion::FindMatch(const Editor &editor)
         }
     } while (forward ? StepForward(buffer, p) != Step::k_Blocked : StepBackward(buffer, p));
 
-    return cur;
+    return std::nullopt;
 }
 
 CurrentLineMotion::CurrentLineMotion():
@@ -557,81 +559,68 @@ bool SearchMotion::IsForward(const Editor &editor) const
 
 Position SearchMotion::DoFindTarget(const Editor &editor, size_t count) const
 {
-    Position p;
-    if (!FindMatch(editor, count, p)) {
-        return editor.GetDocument().GetCursor();
+    return FindMatch(editor, count).value_or(editor.GetDocument().GetCursor());
+}
+
+bool SearchMotion::DoHasTarget(const Editor &editor, size_t count) const
+{
+    return FindMatch(editor, count).has_value();
+}
+
+std::optional<Position> SearchMotion::FindMatch(const Editor &editor, size_t count) const
+{
+    const Document &document = editor.GetDocument();
+    const std::string &pattern = editor.GetLastSearch().GetPattern();
+    if (pattern.empty()) {
+        return std::nullopt;
+    }
+
+    const Buffer &buffer = document.GetBuffer();
+    bool forward = IsForward(editor);
+    std::optional<Position> p = document.GetCursor();
+    for (size_t i = 0; i < count && p; ++i) {
+        p = forward ? FindForward(buffer, pattern, *p) : FindBackward(buffer, pattern, *p);
     }
 
     return p;
 }
 
-bool SearchMotion::DoHasTarget(const Editor &editor, size_t count) const
+std::optional<Position> SearchMotion::FindForward(const Buffer &buffer, std::string_view pattern, Position from)
 {
-    Position p;
-    return FindMatch(editor, count, p);
-}
-
-bool SearchMotion::FindMatch(const Editor &editor, size_t count, Position &p) const
-{
-    const Document &document = editor.GetDocument();
-    const std::string &pattern = editor.GetLastSearch().GetPattern();
-    if (pattern.empty()) {
-        return false;
-    }
-
-    const Buffer &buffer = document.GetBuffer();
-    bool forward = IsForward(editor);
-    p = document.GetCursor();
-    for (size_t i = 0; i < count; ++i) {
-        bool found = forward ? FindForward(buffer, pattern, p) : FindBackward(buffer, pattern, p);
-        if (!found) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-bool SearchMotion::FindForward(const Buffer &buffer, const std::string &pattern, Position &p)
-{
-    size_t col = buffer.GetLine(p.row).find(pattern, p.col + 1);
+    size_t col = buffer.GetLine(from.row).find(pattern, from.col + 1);
     if (col != std::string::npos) {
-        p.col = col;
-        return true;
+        return Position{from.row, col};
     }
 
     size_t lines = buffer.GetLineCount();
     for (size_t i = 1; i <= lines; ++i) {
-        size_t row = (p.row + i) % lines;
+        size_t row = (from.row + i) % lines;
         col = buffer.GetLine(row).find(pattern);
         if (col != std::string::npos) {
-            p = {row, col};
-            return true;
+            return Position{row, col};
         }
     }
 
-    return false;
+    return std::nullopt;
 }
 
-bool SearchMotion::FindBackward(const Buffer &buffer, const std::string &pattern, Position &p)
+std::optional<Position> SearchMotion::FindBackward(const Buffer &buffer, std::string_view pattern, Position from)
 {
-    size_t col = p.col == 0 ? std::string::npos : buffer.GetLine(p.row).rfind(pattern, p.col - 1);
+    size_t col = from.col == 0 ? std::string::npos : buffer.GetLine(from.row).rfind(pattern, from.col - 1);
     if (col != std::string::npos) {
-        p.col = col;
-        return true;
+        return Position{from.row, col};
     }
 
     size_t lines = buffer.GetLineCount();
     for (size_t i = 1; i <= lines; ++i) {
-        size_t row = (p.row + lines - i) % lines;
+        size_t row = (from.row + lines - i) % lines;
         col = buffer.GetLine(row).rfind(pattern);
         if (col != std::string::npos) {
-            p = {row, col};
-            return true;
+            return Position{row, col};
         }
     }
 
-    return false;
+    return std::nullopt;
 }
 
 } // namespace Nib

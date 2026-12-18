@@ -30,6 +30,7 @@ target_sources(
     src/Model/Keys.cpp
     src/Model/LastSearch.cpp
     src/Model/Observer.cpp
+    src/Model/Region.cpp
     src/Model/Registers.cpp
     src/Model/Session.cpp
     src/Model/StatusLine.cpp

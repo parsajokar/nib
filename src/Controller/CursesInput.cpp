@@ -7,7 +7,7 @@ CursesInput::CursesInput(Terminal &terminal):
 {
 }
 
-Key CursesInput::DoReadKey()
+std::optional<Key> CursesInput::DoReadKey()
 {
     return m_Terminal.ReadKey();
 }

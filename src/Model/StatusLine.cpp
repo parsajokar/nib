@@ -9,16 +9,6 @@ StatusLine::StatusLine(Subject &subject):
 {
 }
 
-const std::string &StatusLine::GetMessage() const
-{
-    return m_Message;
-}
-
-const std::string &StatusLine::GetRecording() const
-{
-    return m_Recording;
-}
-
 void StatusLine::ShowMessage(std::string message)
 {
     m_Message = std::move(message);

@@ -29,31 +29,6 @@ Document::Document(Subject &subject, size_t id, std::filesystem::path filename):
     m_WantCol = ComputeWantCol(m_Cursor.col);
 }
 
-size_t Document::GetId() const
-{
-    return m_Id;
-}
-
-const Buffer &Document::GetBuffer() const
-{
-    return m_Buffer;
-}
-
-Position Document::GetCursor() const
-{
-    return m_Cursor;
-}
-
-size_t Document::GetWantCol() const
-{
-    return m_WantCol;
-}
-
-const std::filesystem::path &Document::GetFilename() const
-{
-    return m_Filename;
-}
-
 bool Document::IsSameFile(const std::filesystem::path &path) const
 {
     if (m_Filename.empty() || path.empty()) {
@@ -61,11 +36,6 @@ bool Document::IsSameFile(const std::filesystem::path &path) const
     }
 
     return MakeCanonical(m_Filename) == MakeCanonical(path);
-}
-
-bool Document::IsReadOnly() const
-{
-    return m_ReadOnly;
 }
 
 Position Document::ApplyInsert(Position at, std::string text)
@@ -123,11 +93,6 @@ void Document::MoveCursor(Position to, size_t wantCol)
     }
 
     m_Subject.NotifyObservers();
-}
-
-void Document::StartTyping()
-{
-    m_Typing = true;
 }
 
 void Document::StopTyping()
@@ -274,10 +239,11 @@ void Document::JoinLines(size_t count)
     for (size_t i = 1; i < count; ++i) {
         size_t len = m_Buffer.GetLine(row).size();
         size_t lead = m_Buffer.GetFirstNonBlank(row + 1);
-        std::string spaces = FindJoinSpaces(m_Buffer.GetLine(row), m_Buffer.GetLine(row + 1).substr(lead));
+        std::string_view next = m_Buffer.GetLine(row + 1);
+        std::string_view spaces = FindJoinSpaces(m_Buffer.GetLine(row), next.substr(lead));
         ApplyErase({row, len}, {row + 1, lead});
         if (!spaces.empty()) {
-            ApplyInsert({row, len}, spaces);
+            ApplyInsert({row, len}, std::string{spaces});
         }
 
         joinCol = len;
@@ -364,7 +330,7 @@ bool Document::InsertFile(const std::filesystem::path &path)
     return true;
 }
 
-std::string Document::FindJoinSpaces(const std::string &line, const std::string &next)
+std::string_view Document::FindJoinSpaces(std::string_view line, std::string_view next)
 {
     if (line.empty() || next.empty() || next.front() == ')') {
         return "";

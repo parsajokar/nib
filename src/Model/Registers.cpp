@@ -4,33 +4,10 @@
 
 namespace Nib {
 
-void Registers::Store(std::string text, bool linewise)
+void Registers::Store(std::string text, RegionKind kind)
 {
     m_Text = std::move(text);
-    m_Linewise = linewise;
-    m_Blockwise = false;
-}
-
-void Registers::StoreBlock(std::string text)
-{
-    m_Text = std::move(text);
-    m_Linewise = false;
-    m_Blockwise = true;
-}
-
-const std::string &Registers::GetText() const
-{
-    return m_Text;
-}
-
-bool Registers::IsLinewise() const
-{
-    return m_Linewise;
-}
-
-bool Registers::IsBlockwise() const
-{
-    return m_Blockwise;
+    m_Kind = kind;
 }
 
 } // namespace Nib

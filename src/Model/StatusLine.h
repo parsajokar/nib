@@ -11,8 +11,15 @@ class StatusLine {
 public:
     explicit StatusLine(Subject &subject);
 
-    const std::string &GetMessage() const;
-    const std::string &GetRecording() const;
+    const std::string &GetMessage() const
+    {
+        return m_Message;
+    }
+
+    const std::string &GetRecording() const
+    {
+        return m_Recording;
+    }
 
     void ShowMessage(std::string message);
     void ClearMessage();
