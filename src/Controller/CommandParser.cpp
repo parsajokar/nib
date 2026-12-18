@@ -55,6 +55,19 @@ const std::vector<Key> &CommandParser::GetCommandKeys() const
     return m_CommandKeys;
 }
 
+bool CommandParser::IsWaitingForChar() const
+{
+    return m_CharKey != Keys::k_None;
+}
+
+void CommandParser::Reset()
+{
+    m_Count = 0;
+    m_HasCount = false;
+    m_Operator.reset();
+    m_CharKey = Keys::k_None;
+}
+
 size_t CommandParser::AddDigit(size_t number, Key digit)
 {
     return std::min(number * 10 + static_cast<size_t>(digit - '0'), k_MaxCount);
@@ -123,6 +136,12 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
 
     case 'R':
         return std::make_unique<ReplaceModeCommand>();
+
+    case 'v':
+        return std::make_unique<VisualCommand>(false);
+
+    case 'V':
+        return std::make_unique<VisualCommand>(true);
 
     case 'J':
         return std::make_unique<JoinCommand>();
@@ -251,6 +270,10 @@ std::unique_ptr<Command> CommandParser::FeedCharKey(Key key)
 
     default:
         break;
+    }
+
+    if (charKey == 'g' && key == 'v' && !op) {
+        return std::make_unique<ReselectCommand>();
     }
 
     std::unique_ptr<Motion> motion;

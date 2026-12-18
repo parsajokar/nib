@@ -20,7 +20,9 @@ private:
 
     Editor &m_Editor;
     KeyStream m_Keys;
+    CommandParser m_Parser;
     NormalMode m_Normal;
+    VisualMode m_Visual;
     InsertMode m_Insert;
     ReplaceMode m_Replace;
     CommandLineMode m_CommandLine;

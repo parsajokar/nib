@@ -150,12 +150,20 @@ void CursesView::DrawPane(const Document &document, size_t left, size_t width, s
 
         Style background = focused && r == cur.row ? Style::k_CursorLine : Style::k_Normal;
         size_t h = ComputeLineHeight(document, r, textWidth);
+        size_t lineTop = screenRow;
         for (size_t i = 0; i < h && screenRow < height; ++i, ++screenRow) {
             if (background != Style::k_Normal) {
                 m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(left + gutter), std::string(textWidth, ' '), background);
             }
 
             DrawGlyphs(screenRow, i, left + gutter, glyphs, background);
+        }
+
+        size_t lineEnd = buf.GetLine(r).size();
+        Style endStyle = FindHighlightStyle(highlights, {r, lineEnd}, Style::k_Normal);
+        Position end = FindScreenPos(glyphs, lineEnd, textWidth);
+        if (endStyle != Style::k_Normal && end.row < h && lineTop + end.row < height) {
+            m_Terminal.PutText(static_cast<int>(k_TextRow + lineTop + end.row), static_cast<int>(left + gutter + end.col), " ", endStyle, background);
         }
     }
 
@@ -168,6 +176,10 @@ std::vector<CursesView::Highlight> CursesView::CollectHighlights(const Document 
 {
     std::vector<Highlight> highlights;
     AddSearchHighlights(highlights, document, first, last, focused);
+    if (focused && m_Editor.IsVisual()) {
+        Editor::Selection selection = m_Editor.GetSelection();
+        highlights.push_back({selection.from, selection.to, Style::k_Visual});
+    }
 
     return highlights;
 }
@@ -274,6 +286,12 @@ std::string CursesView::GetStatusText() const
 
     case EditMode::k_Replace:
         return "(>'-')> REPLACE <('-'<)";
+
+    case EditMode::k_Visual:
+        return "(>'-')> VISUAL <('-'<)";
+
+    case EditMode::k_VisualLine:
+        return "(>'-')> VISUAL LINE <('-'<)";
 
     case EditMode::k_Normal:
     case EditMode::k_CommandLine:
@@ -424,13 +442,19 @@ std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, s
 void CursesView::ApplyHighlights(std::vector<Glyph> &glyphs, size_t row, const std::vector<Highlight> &highlights)
 {
     for (Glyph &glyph : glyphs) {
-        Position p{row, glyph.byte};
-        for (const Highlight &highlight : highlights) {
-            if (highlight.from <= p && p < highlight.to) {
-                glyph.style = highlight.style;
-            }
+        glyph.style = FindHighlightStyle(highlights, {row, glyph.byte}, glyph.style);
+    }
+}
+
+Style CursesView::FindHighlightStyle(const std::vector<Highlight> &highlights, Position p, Style style)
+{
+    for (const Highlight &highlight : highlights) {
+        if (highlight.from <= p && p < highlight.to) {
+            style = highlight.style;
         }
     }
+
+    return style;
 }
 
 Position CursesView::FindScreenPos(const std::vector<Glyph> &glyphs, size_t byte, size_t width)

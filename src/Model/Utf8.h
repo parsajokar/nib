@@ -14,6 +14,7 @@ public:
     static size_t GetCharLength(const std::string &s, size_t i);
     static size_t FindNextChar(const std::string &s, size_t i);
     static size_t FindPrevChar(const std::string &s, size_t i);
+    static size_t CountChars(const std::string &s, size_t from, size_t to);
     static char32_t DecodeChar(const std::string &s, size_t i);
     static std::string EncodeChar(char32_t c);
 

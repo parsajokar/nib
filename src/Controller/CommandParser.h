@@ -23,6 +23,8 @@ public:
     size_t GetCount() const;
     size_t GetKeyCount() const;
     const std::vector<Key> &GetCommandKeys() const;
+    bool IsWaitingForChar() const;
+    void Reset();
 
     static size_t AddDigit(size_t number, Key digit);
 

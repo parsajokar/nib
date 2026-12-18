@@ -52,6 +52,16 @@ size_t Utf8::FindPrevChar(const std::string &s, size_t i)
     return GetCharLength(s, j) == i - j ? j : i - 1;
 }
 
+size_t Utf8::CountChars(const std::string &s, size_t from, size_t to)
+{
+    size_t count = 0;
+    for (size_t i = from; i < to; i = FindNextChar(s, i)) {
+        ++count;
+    }
+
+    return count;
+}
+
 char32_t Utf8::DecodeChar(const std::string &s, size_t i)
 {
     size_t length = GetCharLength(s, i);

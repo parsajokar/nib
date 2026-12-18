@@ -20,6 +20,7 @@ public:
     void Execute(Editor &editor, size_t count);
     bool IsRecordable() const;
     bool IsRepeatable() const;
+    bool IsMovement() const;
 
     virtual ~Command() = default;
 
@@ -27,6 +28,7 @@ private:
     virtual void DoExecute(Editor &editor, size_t count) = 0;
     virtual bool DoIsRecordable() const;
     virtual bool DoIsRepeatable() const;
+    virtual bool DoIsMovement() const;
 };
 
 class MotionCommand : public Command {
@@ -35,6 +37,7 @@ public:
 
 private:
     void DoExecute(Editor &editor, size_t count) override;
+    bool DoIsMovement() const override;
 
     std::unique_ptr<Motion> m_Motion;
 };
@@ -136,6 +139,21 @@ private:
     void DoExecute(Editor &editor, size_t count) override;
 };
 
+class VisualCommand : public Command {
+public:
+    explicit VisualCommand(bool linewise);
+
+private:
+    void DoExecute(Editor &editor, size_t count) override;
+
+    bool m_Linewise;
+};
+
+class ReselectCommand : public Command {
+private:
+    void DoExecute(Editor &editor, size_t count) override;
+};
+
 class SplitViewCommand : public Command {
 private:
     void DoExecute(Editor &editor, size_t count) override;
@@ -181,6 +199,7 @@ public:
 
 private:
     void DoExecute(Editor &editor, size_t count) override;
+    bool DoIsMovement() const override;
 
     SearchDirection m_Direction;
 };
@@ -193,6 +212,7 @@ public:
 
 private:
     void DoExecute(Editor &editor, size_t count) override;
+    bool DoIsMovement() const override;
 
     Viewport &m_Viewport;
     ScrollDirection m_Direction;
@@ -204,6 +224,7 @@ public:
 
 private:
     void DoExecute(Editor &editor, size_t count) override;
+    bool DoIsMovement() const override;
 
     Viewport &m_Viewport;
     ScrollDirection m_Direction;

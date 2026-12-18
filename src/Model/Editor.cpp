@@ -1,7 +1,9 @@
 #include "Model/Editor.h"
 #include "Model/Buffer.h"
 #include "Model/Position.h"
+#include "Model/Utf8.h"
 
+#include <algorithm>
 #include <string>
 #include <system_error>
 
@@ -87,6 +89,32 @@ EditMode Editor::GetMode() const
     return m_Mode;
 }
 
+bool Editor::IsVisual() const
+{
+    return m_Mode == EditMode::k_Visual || m_Mode == EditMode::k_VisualLine;
+}
+
+Editor::Selection Editor::GetSelection() const
+{
+    const Buffer &buffer = GetDocument().GetBuffer();
+    Position first = std::min(m_VisualAnchor, GetDocument().GetCursor());
+    Position last = std::max(m_VisualAnchor, GetDocument().GetCursor());
+    if (m_Mode == EditMode::k_VisualLine) {
+        return {{first.row, 0}, {last.row + 1, 0}, true};
+    }
+
+    const std::string &line = buffer.GetLine(last.row);
+    if (last.col < line.size()) {
+        return {first, {last.row, Utf8::FindNextChar(line, last.col)}, false};
+    }
+
+    if (last.row + 1 < buffer.GetLineCount()) {
+        return {first, {last.row + 1, 0}, false};
+    }
+
+    return {first, {last.row, line.size()}, false};
+}
+
 bool Editor::IsQuitting() const
 {
     return m_Quit;
@@ -144,9 +172,50 @@ void Editor::EnterNormal()
         m_Replace.Finish();
     }
 
+    if (IsVisual()) {
+        m_LastVisuals[GetDocument().GetId()] = {m_VisualAnchor, GetDocument().GetCursor(), m_Mode == EditMode::k_VisualLine};
+    }
+
     m_Status.ClearMessage();
     m_Mode = EditMode::k_Normal;
     GetDocument().StopTyping();
+
+    NotifyObservers();
+}
+
+void Editor::EnterVisual(bool linewise)
+{
+    if (!IsVisual()) {
+        m_VisualAnchor = GetDocument().GetCursor();
+    }
+
+    m_Status.ClearMessage();
+    m_Mode = linewise ? EditMode::k_VisualLine : EditMode::k_Visual;
+
+    NotifyObservers();
+}
+
+void Editor::SwapVisualEnds()
+{
+    Position cursor = GetDocument().GetCursor();
+    GetDocument().MoveCursor(m_VisualAnchor, m_VisualAnchor.col);
+    m_VisualAnchor = cursor;
+}
+
+void Editor::ReselectVisual()
+{
+    auto it = m_LastVisuals.find(GetDocument().GetId());
+    if (it == m_LastVisuals.end()) {
+        m_Status.ShowMessage("No previous visual selection");
+        ReportFailure();
+        return;
+    }
+
+    m_VisualAnchor = ClampToBuffer(it->second.anchor);
+    Position cursor = ClampToBuffer(it->second.cursor);
+    m_Status.ClearMessage();
+    m_Mode = it->second.linewise ? EditMode::k_VisualLine : EditMode::k_Visual;
+    GetDocument().MoveCursor(cursor, cursor.col);
 
     NotifyObservers();
 }
@@ -307,6 +376,15 @@ void Editor::StartInsert(size_t count, bool opensLine)
     GetDocument().StartTyping();
 
     NotifyObservers();
+}
+
+Position Editor::ClampToBuffer(Position p) const
+{
+    const Buffer &buffer = GetDocument().GetBuffer();
+    p.row = std::min(p.row, buffer.GetLineCount() - 1);
+    p.col = std::min(p.col, buffer.GetLastCol(p.row));
+
+    return p;
 }
 
 void Editor::ShowDocumentInfo()

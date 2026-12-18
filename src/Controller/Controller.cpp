@@ -6,7 +6,9 @@ namespace Nib {
 Controller::Controller(Editor &editor, InputSource &input, Viewport &viewport):
     m_Editor{editor},
     m_Keys{input},
-    m_Normal{m_Keys, viewport}
+    m_Parser{m_Keys, viewport},
+    m_Normal{m_Keys, m_Parser},
+    m_Visual{m_Keys, m_Parser}
 {
 }
 
@@ -21,6 +23,10 @@ Mode &Controller::GetCurrentMode()
 
     case EditMode::k_CommandLine:
         return m_CommandLine;
+
+    case EditMode::k_Visual:
+    case EditMode::k_VisualLine:
+        return m_Visual;
 
     case EditMode::k_Normal:
         break;

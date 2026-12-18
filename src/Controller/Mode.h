@@ -3,12 +3,16 @@
 
 #include "Controller/CommandParser.h"
 #include "Controller/KeyStream.h"
+#include "Controller/Operators.h"
 #include "Model/Editor.h"
 #include "Model/Keys.h"
 #include "View/Viewport.h"
 
 #include <cstddef>
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace Nib {
 
@@ -24,13 +28,39 @@ private:
 
 class NormalMode : public Mode {
 public:
-    NormalMode(KeyStream &keys, Viewport &viewport);
+    NormalMode(KeyStream &keys, CommandParser &parser);
 
 private:
     void DoHandleKey(Editor &editor, Key key) override;
 
     KeyStream &m_Keys;
-    CommandParser m_Parser;
+    CommandParser &m_Parser;
+};
+
+class VisualMode : public Mode {
+public:
+    VisualMode(KeyStream &keys, CommandParser &parser);
+
+private:
+    void DoHandleKey(Editor &editor, Key key) override;
+    bool HandleSelectionKey(Editor &editor, Key key);
+    void ReplaceSelection(Editor &editor, Key key);
+
+    static bool ApplyEdit(Editor &editor, Key key);
+    static void ApplyOperator(Editor &editor, std::unique_ptr<Operator> op, bool linewise);
+    static void JoinSelection(Editor &editor);
+    static void PutOverSelection(Editor &editor, bool keepRegister);
+    static void MapSelection(Editor &editor, const std::function<char32_t(char32_t)> &map);
+    static size_t FindLastRow(const Editor::Selection &selection);
+    static std::vector<Key> MakeRepeatKeys(const Editor &editor);
+    static void AppendMove(std::vector<Key> &keys, size_t count, Key key);
+    static char32_t ToggleCase(char32_t c);
+    static char32_t MakeLower(char32_t c);
+    static char32_t MakeUpper(char32_t c);
+
+    KeyStream &m_Keys;
+    CommandParser &m_Parser;
+    bool m_ReplacePending = false;
 };
 
 class InsertMode : public Mode {

@@ -23,7 +23,8 @@ enum class Style {
     k_CursorLine,
     k_Search,
     k_CurrentSearch,
-    k_PaneSeparator
+    k_PaneSeparator,
+    k_Visual
 };
 
 class Terminal {
@@ -47,6 +48,7 @@ private:
     static constexpr int k_FillShade = 10;
     static constexpr double k_RaisedMix = 0.06;
     static constexpr double k_FallbackFillMix = 0.12;
+    static constexpr double k_VisualMix = 0.2;
     static constexpr int k_QueryTimeoutMs = 300;
 
     struct Look {
@@ -80,6 +82,7 @@ private:
     short m_InactiveText = -1;
     short m_Grey = -1;
     short m_CursorLine = -1;
+    short m_Visual = -1;
 };
 
 } // namespace Nib

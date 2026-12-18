@@ -26,12 +26,22 @@ bool Command::IsRepeatable() const
     return DoIsRepeatable();
 }
 
+bool Command::IsMovement() const
+{
+    return DoIsMovement();
+}
+
 bool Command::DoIsRecordable() const
 {
     return true;
 }
 
 bool Command::DoIsRepeatable() const
+{
+    return false;
+}
+
+bool Command::DoIsMovement() const
 {
     return false;
 }
@@ -49,6 +59,11 @@ void MotionCommand::DoExecute(Editor &editor, size_t count)
     }
 
     m_Motion->MoveCursor(editor, count);
+}
+
+bool MotionCommand::DoIsMovement() const
+{
+    return true;
 }
 
 InsertCommand::InsertCommand(InsertPlace place):
@@ -328,6 +343,21 @@ void CloseFileCommand::DoExecute(Editor &editor, size_t)
     editor.CloseDocument();
 }
 
+VisualCommand::VisualCommand(bool linewise):
+    m_Linewise{linewise}
+{
+}
+
+void VisualCommand::DoExecute(Editor &editor, size_t)
+{
+    editor.EnterVisual(m_Linewise);
+}
+
+void ReselectCommand::DoExecute(Editor &editor, size_t)
+{
+    editor.ReselectVisual();
+}
+
 void SplitViewCommand::DoExecute(Editor &editor, size_t)
 {
     editor.ToggleSplitView();
@@ -417,6 +447,11 @@ void SearchCommand::DoExecute(Editor &editor, size_t count)
     }
 }
 
+bool SearchCommand::DoIsMovement() const
+{
+    return true;
+}
+
 PageCommand::PageCommand(Viewport &viewport, ScrollDirection direction):
     m_Viewport{viewport},
     m_Direction{direction}
@@ -446,6 +481,11 @@ void PageCommand::DoExecute(Editor &editor, size_t count)
     m_Viewport.ScrollTo(top);
     size_t row = down ? top : std::min(top + height - 1, last);
     GoToLineMotion{}.MoveCursor(editor, row + 1);
+}
+
+bool PageCommand::DoIsMovement() const
+{
+    return true;
 }
 
 HalfPageCommand::HalfPageCommand(Viewport &viewport, ScrollDirection direction, bool hasCount):
@@ -484,6 +524,11 @@ void HalfPageCommand::DoExecute(Editor &editor, size_t count)
 
     m_Viewport.ScrollTo(top);
     GoToLineMotion{}.MoveCursor(editor, row + 1);
+}
+
+bool HalfPageCommand::DoIsMovement() const
+{
+    return true;
 }
 
 RepeatCommand::RepeatCommand(KeyStream &keys, bool hasCount):

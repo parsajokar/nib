@@ -6,21 +6,36 @@
 #include "Model/DocumentManager.h"
 #include "Model/LastSearch.h"
 #include "Model/Observer.h"
+#include "Model/Position.h"
 #include "Model/Registers.h"
 #include "Model/Session.h"
 #include "Model/StatusLine.h"
 
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
 namespace Nib {
 
-enum class EditMode { k_Normal, k_Insert, k_Replace, k_CommandLine };
+enum class EditMode {
+    k_Normal,
+    k_Insert,
+    k_Replace,
+    k_CommandLine,
+    k_Visual,
+    k_VisualLine
+};
 
 class Editor : public Subject {
 public:
+    struct Selection {
+        Position from;
+        Position to;
+        bool linewise;
+    };
+
     explicit Editor(const std::vector<std::filesystem::path> &filenames);
 
     Document &GetDocument();
@@ -37,6 +52,8 @@ public:
     LastSearch &GetLastSearch();
     const LastSearch &GetLastSearch() const;
     EditMode GetMode() const;
+    bool IsVisual() const;
+    Selection GetSelection() const;
     bool IsQuitting() const;
     bool IsPicking() const;
 
@@ -45,6 +62,9 @@ public:
     void OpenLineAbove(size_t count);
     void EnterReplace(size_t count);
     void EnterNormal();
+    void EnterVisual(bool linewise);
+    void SwapVisualEnds();
+    void ReselectVisual();
     void EnterCommandLine(char prefix);
     std::string LeaveCommandLine();
     void Quit();
@@ -63,7 +83,14 @@ public:
     bool TakeFailure();
 
 private:
+    struct LastVisual {
+        Position anchor;
+        Position cursor;
+        bool linewise;
+    };
+
     void StartInsert(size_t count, bool opensLine);
+    Position ClampToBuffer(Position p) const;
     void ShowDocumentInfo();
 
     StatusLine m_Status;
@@ -74,6 +101,8 @@ private:
     Registers m_Registers;
     LastSearch m_Search;
     EditMode m_Mode = EditMode::k_Normal;
+    Position m_VisualAnchor;
+    std::map<size_t, LastVisual> m_LastVisuals;
     bool m_Quit = false;
     bool m_Failed = false;
     bool m_ClosePending = false;

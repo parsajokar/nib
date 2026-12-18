@@ -169,6 +169,7 @@ Terminal::Look Terminal::GetLook(Style style) const
     short searchBack = rich ? 58 : COLOR_YELLOW;
     short currentText = rich ? 234 : COLOR_BLACK;
     short currentBack = rich ? 222 : COLOR_WHITE;
+    short visualText = rich ? -1 : COLOR_BLACK;
 
     switch (style) {
     case Style::k_Normal:
@@ -205,6 +206,9 @@ Terminal::Look Terminal::GetLook(Style style) const
 
     case Style::k_CurrentSearch:
         return {currentText, currentBack, false};
+
+    case Style::k_Visual:
+        return {visualText, m_Visual, false};
     }
 
     return {-1, -1, false};
@@ -218,6 +222,7 @@ void Terminal::InitPalette(bool known, Rgb fg, Rgb bg)
     m_InactiveText = rich ? 245 : COLOR_WHITE;
     m_Grey = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
     m_CursorLine = rich ? 236 : -1;
+    m_Visual = rich ? 239 : COLOR_WHITE;
     if (!rich || !known) {
         return;
     }
@@ -232,6 +237,7 @@ void Terminal::InitPalette(bool known, Rgb fg, Rgb bg)
     m_InactiveText = FindNearestColor(Mix(bg, fg, 0.55));
     m_Grey = FindNearestColor(Mix(bg, fg, 0.45));
     m_CursorLine = FindNearestColor(Mix(bg, fg, k_RaisedMix));
+    m_Visual = FindNearestColor(Mix(bg, fg, k_VisualMix));
 }
 
 bool Terminal::QueryThemeColors(Rgb &fg, Rgb &bg)
