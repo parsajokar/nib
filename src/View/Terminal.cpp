@@ -2,12 +2,21 @@
 #include "Model/Utf8.h"
 
 #include <ncurses.h>
-#include <string>
+#include <algorithm>
+#include <cstdlib>
+#include <limits>
+#include <poll.h>
+#include <termios.h>
+#include <unistd.h>
 
 namespace Nib {
 
 Terminal::Terminal()
 {
+    Rgb fg{};
+    Rgb bg{};
+    bool known = QueryThemeColors(fg, bg);
+
     initscr();
     raw();
     noecho();
@@ -18,6 +27,7 @@ Terminal::Terminal()
     if (has_colors()) {
         start_color();
         use_default_colors();
+        InitPalette(known, fg, bg);
     }
 }
 
@@ -152,15 +162,9 @@ short Terminal::FindPair(short fg, short bg)
     return pair;
 }
 
-Terminal::Look Terminal::GetLook(Style style)
+Terminal::Look Terminal::GetLook(Style style) const
 {
     bool rich = COLORS >= 256;
-    short fill = rich ? 233 : COLOR_BLACK;
-    short inactiveBack = rich ? 234 : COLOR_BLACK;
-    short inactiveText = rich ? 245 : COLOR_WHITE;
-    short activeText = rich ? 255 : COLOR_WHITE;
-    short grey = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
-    short cursorLine = rich ? 236 : -1;
     short searchText = rich ? 255 : COLOR_BLACK;
     short searchBack = rich ? 58 : COLOR_YELLOW;
     short currentText = rich ? 234 : COLOR_BLACK;
@@ -171,29 +175,29 @@ Terminal::Look Terminal::GetLook(Style style)
         break;
 
     case Style::k_TabFill:
-        return {activeText, fill, false};
+        return {-1, m_Fill, false};
 
     case Style::k_TabActive:
-        return {activeText, -1, true};
+        return {-1, -1, true};
 
     case Style::k_TabInactive:
-        return {inactiveText, inactiveBack, false};
+        return {m_InactiveText, m_InactiveBack, false};
 
     case Style::k_TabActiveEdge:
-        return {fill, -1, false};
+        return {m_Fill, -1, false};
 
     case Style::k_TabInactiveEdge:
-        return {fill, inactiveBack, false};
+        return {m_Fill, m_InactiveBack, false};
 
     case Style::k_LineNumber:
     case Style::k_TabMarker:
-        return {grey, -1, false};
+        return {m_Grey, -1, false};
 
     case Style::k_CurrentLineNumber:
         return {-1, -1, true};
 
     case Style::k_CursorLine:
-        return {-1, cursorLine, false};
+        return {-1, m_CursorLine, false};
 
     case Style::k_Search:
         return {searchText, searchBack, false};
@@ -203,6 +207,151 @@ Terminal::Look Terminal::GetLook(Style style)
     }
 
     return {-1, -1, false};
+}
+
+void Terminal::InitPalette(bool known, Rgb fg, Rgb bg)
+{
+    bool rich = COLORS >= 256;
+    m_Fill = rich ? 234 : COLOR_BLACK;
+    m_InactiveBack = rich ? 236 : COLOR_BLACK;
+    m_InactiveText = rich ? 245 : COLOR_WHITE;
+    m_Grey = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
+    m_CursorLine = rich ? 236 : -1;
+    if (!rich || !known) {
+        return;
+    }
+
+    int away = bg.r + bg.g + bg.b < fg.r + fg.g + fg.b ? -1 : 1;
+    m_Fill = FindNearestColor(Shade(bg, k_FillShade * away));
+    if (m_Fill == FindNearestColor(bg)) {
+        m_Fill = FindNearestColor(Mix(bg, fg, k_FallbackFillMix));
+    }
+
+    m_InactiveBack = FindNearestColor(Mix(bg, fg, k_RaisedMix));
+    m_InactiveText = FindNearestColor(Mix(bg, fg, 0.55));
+    m_Grey = FindNearestColor(Mix(bg, fg, 0.45));
+    m_CursorLine = FindNearestColor(Mix(bg, fg, k_RaisedMix));
+}
+
+bool Terminal::QueryThemeColors(Rgb &fg, Rgb &bg)
+{
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+        return false;
+    }
+
+    termios saved{};
+    if (tcgetattr(STDIN_FILENO, &saved) != 0) {
+        return false;
+    }
+
+    termios quiet = saved;
+    quiet.c_lflag &= static_cast<tcflag_t>(~(ICANON | ECHO));
+    tcsetattr(STDIN_FILENO, TCSANOW, &quiet);
+
+    std::string query = "\033]10;?\033\\\033]11;?\033\\\033[c";
+    std::string reply;
+    if (write(STDOUT_FILENO, query.data(), query.size()) == static_cast<ssize_t>(query.size())) {
+        pollfd input{STDIN_FILENO, POLLIN, 0};
+        while (poll(&input, 1, k_QueryTimeoutMs) > 0) {
+            char chunk[256];
+            ssize_t n = read(STDIN_FILENO, chunk, sizeof chunk);
+            if (n <= 0) {
+                break;
+            }
+
+            reply.append(chunk, static_cast<size_t>(n));
+            size_t attributes = reply.find("\033[?");
+            if (attributes != std::string::npos && reply.find('c', attributes) != std::string::npos) {
+                break;
+            }
+        }
+    }
+
+    tcsetattr(STDIN_FILENO, TCSANOW, &saved);
+
+    return ParseColor(reply, "\033]10;rgb:", fg) && ParseColor(reply, "\033]11;rgb:", bg);
+}
+
+bool Terminal::ParseColor(const std::string &reply, const std::string &prefix, Rgb &color)
+{
+    size_t start = reply.find(prefix);
+    if (start == std::string::npos) {
+        return false;
+    }
+
+    int channels[3];
+    size_t pos = start + prefix.size();
+    for (int &channel : channels) {
+        size_t end = reply.find_first_not_of("0123456789abcdefABCDEF", pos);
+        if (end == std::string::npos || end == pos) {
+            return false;
+        }
+
+        channel = ParseChannel(reply.substr(pos, end - pos));
+        pos = end + 1;
+    }
+
+    color = {channels[0], channels[1], channels[2]};
+
+    return true;
+}
+
+int Terminal::ParseChannel(const std::string &hex)
+{
+    long value = std::strtol(hex.c_str(), nullptr, 16);
+    long max = (1L << (4 * std::min<size_t>(hex.size(), 4))) - 1;
+
+    return static_cast<int>(value * 255 / max);
+}
+
+Terminal::Rgb Terminal::Shade(Rgb color, int amount)
+{
+    return {
+        std::clamp(color.r + amount, 0, 255),
+        std::clamp(color.g + amount, 0, 255),
+        std::clamp(color.b + amount, 0, 255)
+    };
+}
+
+Terminal::Rgb Terminal::Mix(Rgb from, Rgb to, double t)
+{
+    return {
+        static_cast<int>(from.r + (to.r - from.r) * t),
+        static_cast<int>(from.g + (to.g - from.g) * t),
+        static_cast<int>(from.b + (to.b - from.b) * t)
+    };
+}
+
+short Terminal::FindNearestColor(Rgb color)
+{
+    short best = 16;
+    int bestDistance = std::numeric_limits<int>::max();
+    for (int index = 16; index < 256; ++index) {
+        Rgb candidate = GetColorRgb(index);
+        int dr = candidate.r - color.r;
+        int dg = candidate.g - color.g;
+        int db = candidate.b - color.b;
+        int distance = dr * dr + dg * dg + db * db;
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = static_cast<short>(index);
+        }
+    }
+
+    return best;
+}
+
+Terminal::Rgb Terminal::GetColorRgb(int index)
+{
+    if (index >= 232) {
+        int level = 8 + (index - 232) * 10;
+        return {level, level, level};
+    }
+
+    int cube = index - 16;
+    int levels[] = {0, 95, 135, 175, 215, 255};
+
+    return {levels[cube / 36], levels[cube / 6 % 6], levels[cube % 6]};
 }
 
 } // namespace Nib

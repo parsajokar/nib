@@ -4,6 +4,7 @@
 #include "Model/Keys.h"
 
 #include <map>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -42,18 +43,42 @@ public:
     void Present();
 
 private:
+    static constexpr int k_FillShade = 10;
+    static constexpr double k_RaisedMix = 0.06;
+    static constexpr double k_FallbackFillMix = 0.12;
+    static constexpr int k_QueryTimeoutMs = 300;
+
     struct Look {
         short fg;
         short bg;
         bool bold;
     };
 
+    struct Rgb {
+        int r;
+        int g;
+        int b;
+    };
+
+    void InitPalette(bool known, Rgb fg, Rgb bg);
     int GetAttributes(Style style, Style background);
     short FindPair(short fg, short bg);
+    Look GetLook(Style style) const;
 
-    static Look GetLook(Style style);
+    static bool QueryThemeColors(Rgb &fg, Rgb &bg);
+    static bool ParseColor(const std::string &reply, const std::string &prefix, Rgb &color);
+    static int ParseChannel(const std::string &hex);
+    static Rgb Shade(Rgb color, int amount);
+    static Rgb Mix(Rgb from, Rgb to, double t);
+    static short FindNearestColor(Rgb color);
+    static Rgb GetColorRgb(int index);
 
     std::map<std::pair<short, short>, short> m_Pairs;
+    short m_Fill = -1;
+    short m_InactiveBack = -1;
+    short m_InactiveText = -1;
+    short m_Grey = -1;
+    short m_CursorLine = -1;
 };
 
 } // namespace Nib
