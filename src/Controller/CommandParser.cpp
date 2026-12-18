@@ -236,8 +236,6 @@ std::unique_ptr<Command> CommandParser::FeedMotionKey(Key key)
     std::unique_ptr<Motion> motion;
     if (key == m_OperatorKey) {
         motion = std::make_unique<CurrentLineMotion>();
-    } else if (m_OperatorKey == 'c' && (key == 'w' || key == 'W')) {
-        motion = std::make_unique<ChangeWordMotion>(key == 'W');
     } else {
         motion = MakeMotion(key);
     }

@@ -358,25 +358,6 @@ Position WordEndMotion::DoFindTarget(const Editor &editor, size_t count) const
     return FindWordEnd(editor, count, false);
 }
 
-ChangeWordMotion::ChangeWordMotion(bool big):
-    WordMotion{MotionKind::k_Exclusive, big}
-{
-}
-
-Position ChangeWordMotion::DoFindTarget(const Editor &editor, size_t count) const
-{
-    const Document &document = editor.GetDocument();
-    const Buffer &buffer = document.GetBuffer();
-    if (GetCharClass(buffer, document.GetCursor()) == CharClass::k_Blank) {
-        return FindWordStart(editor, count, true);
-    }
-
-    Position end = FindWordEnd(editor, count, true);
-    end.col = Utf8::FindNextChar(buffer.GetLine(end.row), end.col);
-
-    return end;
-}
-
 FindCharMotion::FindCharMotion(MotionKind kind, std::string c, bool till, bool repeat):
     Motion{kind},
     m_Char{std::move(c)},

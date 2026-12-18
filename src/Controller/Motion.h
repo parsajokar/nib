@@ -142,14 +142,6 @@ private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
 };
 
-class ChangeWordMotion : public WordMotion {
-public:
-    explicit ChangeWordMotion(bool big);
-
-private:
-    Position DoFindTarget(const Editor &editor, size_t count) const override;
-};
-
 class FindCharMotion : public Motion {
 public:
     FindCharMotion(MotionKind kind, std::string c, bool till, bool repeat);
