@@ -1,0 +1,460 @@
+#include "Controller/Command.h"
+#include "Model/Buffer.h"
+#include "Model/Document.h"
+#include "Model/Registers.h"
+#include "Model/StatusLine.h"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+namespace Nib {
+
+void Command::Execute(Editor &editor, size_t count)
+{
+    DoExecute(editor, count);
+}
+
+bool Command::IsRecordable() const
+{
+    return DoIsRecordable();
+}
+
+bool Command::IsRepeatable() const
+{
+    return DoIsRepeatable();
+}
+
+bool Command::DoIsRecordable() const
+{
+    return true;
+}
+
+bool Command::DoIsRepeatable() const
+{
+    return false;
+}
+
+MotionCommand::MotionCommand(std::unique_ptr<Motion> motion):
+    m_Motion{std::move(motion)}
+{
+}
+
+void MotionCommand::DoExecute(Editor &editor, size_t count)
+{
+    if (!m_Motion->HasTarget(editor, count)) {
+        editor.ReportFailure();
+        return;
+    }
+
+    m_Motion->MoveCursor(editor, count);
+}
+
+InsertCommand::InsertCommand(InsertPlace place):
+    m_Place{place}
+{
+}
+
+void InsertCommand::DoExecute(Editor &editor, size_t count)
+{
+    switch (m_Place) {
+    case InsertPlace::k_BeforeCursor:
+        editor.EnterInsert(count);
+        break;
+
+    case InsertPlace::k_AfterCursor:
+        editor.EnterInsert(count);
+        RightMotion{}.MoveCursor(editor, 1);
+        break;
+
+    case InsertPlace::k_LineStart:
+        editor.EnterInsert(count);
+        MoveCursorToFirstNonBlank(editor);
+        break;
+
+    case InsertPlace::k_LineEnd:
+        editor.EnterInsert(count);
+        MoveCursorPastLineEnd(editor);
+        break;
+
+    case InsertPlace::k_LineBelow:
+        editor.OpenLineBelow(count);
+        break;
+
+    case InsertPlace::k_LineAbove:
+        editor.OpenLineAbove(count);
+        break;
+    }
+}
+
+bool InsertCommand::DoIsRepeatable() const
+{
+    return true;
+}
+
+void InsertCommand::MoveCursorToFirstNonBlank(Editor &editor)
+{
+    Document &document = editor.GetDocument();
+    size_t row = document.GetCursor().row;
+    size_t col = document.GetBuffer().GetFirstNonBlank(row);
+    document.MoveCursor({row, col}, col);
+}
+
+void InsertCommand::MoveCursorPastLineEnd(Editor &editor)
+{
+    Document &document = editor.GetDocument();
+    document.MoveCursor(document.GetBuffer().GetLineEnd(document.GetCursor().row), Document::k_EndOfLine);
+}
+
+OperatorCommand::OperatorCommand(std::unique_ptr<Operator> op, std::unique_ptr<Motion> motion):
+    m_Operator{std::move(op)},
+    m_Motion{std::move(motion)}
+{
+}
+
+void OperatorCommand::DoExecute(Editor &editor, size_t count)
+{
+    const Document &document = editor.GetDocument();
+    if (!m_Motion->HasTarget(editor, count)) {
+        editor.ReportFailure();
+        return;
+    }
+
+    const Buffer &buffer = document.GetBuffer();
+    MotionKind kind = m_Motion->GetKind();
+    Position from = document.GetCursor();
+    Position to = m_Motion->FindOperatorTarget(editor, count);
+    if (to < from) {
+        std::swap(from, to);
+    }
+
+    bool linewise = kind == MotionKind::k_Linewise;
+    if (kind == MotionKind::k_Exclusive && to.col == 0 && to.row > from.row) {
+        --to.row;
+        linewise = from.col <= buffer.GetFirstNonBlank(from.row);
+        if (!linewise) {
+            to = buffer.GetLineEnd(to.row);
+        }
+    }
+
+    if (kind == MotionKind::k_Inclusive) {
+        to.col = std::min(to.col + 1, buffer.GetLine(to.row).size());
+    }
+
+    m_Operator->Apply(editor, from, to, linewise);
+}
+
+bool OperatorCommand::DoIsRepeatable() const
+{
+    return m_Operator->IsRepeatable();
+}
+
+PasteCommand::PasteCommand(PastePlace place):
+    m_Place{place}
+{
+}
+
+void PasteCommand::DoExecute(Editor &editor, size_t count)
+{
+    Document &document = editor.GetDocument();
+    const Registers &registers = editor.GetRegisters();
+    if (registers.GetText().empty()) {
+        editor.GetStatusLine().ShowMessage("Nothing in register");
+        editor.ReportFailure();
+        return;
+    }
+
+    std::string text;
+    for (size_t i = 0; i < count; ++i) {
+        text += registers.GetText();
+    }
+
+    Position cur = document.GetCursor();
+    if (registers.IsLinewise()) {
+        document.InsertLines(m_Place == PastePlace::k_AfterCursor ? cur.row + 1 : cur.row, text);
+        FirstNonBlankMotion{}.MoveCursor(editor, 1);
+        return;
+    }
+
+    if (m_Place == PastePlace::k_AfterCursor && !document.GetBuffer().GetLine(cur.row).empty()) {
+        ++cur.col;
+    }
+
+    Position end = document.InsertText(cur, text);
+    if (cur.row == end.row) {
+        document.MoveCursor({end.row, end.col - 1}, end.col - 1);
+    } else {
+        document.MoveCursor(cur, cur.col);
+    }
+}
+
+bool PasteCommand::DoIsRepeatable() const
+{
+    return true;
+}
+
+void UndoCommand::DoExecute(Editor &editor, size_t count)
+{
+    StatusLine &status = editor.GetStatusLine();
+    status.ClearMessage();
+    if (!editor.GetDocument().Undo(count)) {
+        status.ShowMessage("Cannot undo further");
+        editor.ReportFailure();
+    }
+}
+
+ReplaceCommand::ReplaceCommand(char c):
+    m_Char{c}
+{
+}
+
+void ReplaceCommand::DoExecute(Editor &editor, size_t count)
+{
+    Document &document = editor.GetDocument();
+    Position cur = document.GetCursor();
+    if (cur.col + count > document.GetBuffer().GetLine(cur.row).size()) {
+        editor.ReportFailure();
+        return;
+    }
+
+    std::string text = m_Char == '\n' ? "\n" : std::string(count, m_Char);
+    document.EraseText(cur, {cur.row, cur.col + count});
+    Position end = document.InsertText(cur, text);
+    if (m_Char == '\n') {
+        document.MoveCursor(end, 0);
+    } else {
+        document.MoveCursor({end.row, end.col - 1}, end.col - 1);
+    }
+}
+
+bool ReplaceCommand::DoIsRepeatable() const
+{
+    return true;
+}
+
+void ReplaceModeCommand::DoExecute(Editor &editor, size_t count)
+{
+    editor.EnterReplace(count);
+}
+
+bool ReplaceModeCommand::DoIsRepeatable() const
+{
+    return true;
+}
+
+void JoinCommand::DoExecute(Editor &editor, size_t count)
+{
+    Document &document = editor.GetDocument();
+    size_t available = document.GetBuffer().GetLineCount() - document.GetCursor().row;
+    if (available < 2) {
+        editor.ReportFailure();
+        return;
+    }
+
+    document.JoinLines(std::min(std::max<size_t>(count, 2), available));
+}
+
+bool JoinCommand::DoIsRepeatable() const
+{
+    return true;
+}
+
+void FileInfoCommand::DoExecute(Editor &editor, size_t)
+{
+    const Document &document = editor.GetDocument();
+    const Buffer &buffer = document.GetBuffer();
+    size_t lines = buffer.GetLineCount();
+    std::string name = document.GetFilename().empty() ? "[No Name]" : document.GetFilename();
+
+    std::string message = "\"" + name + "\"";
+    if (buffer.IsModified()) {
+        message += " [Modified]";
+    }
+
+    message += " " + std::to_string(lines) + (lines == 1 ? " line" : " lines");
+    message += " --" + std::to_string((document.GetCursor().row + 1) * 100 / lines) + "%--";
+
+    editor.GetStatusLine().ShowMessage(message);
+}
+
+bool FileInfoCommand::DoIsRecordable() const
+{
+    return false;
+}
+
+RecordCommand::RecordCommand(KeyStream &keys, Key reg):
+    m_Keys{keys},
+    m_Register{reg}
+{
+}
+
+void RecordCommand::DoExecute(Editor &editor, size_t)
+{
+    if (!m_Keys.StartRecording(m_Register)) {
+        editor.ReportFailure();
+        return;
+    }
+
+    editor.GetStatusLine().ShowRecording(static_cast<char>(m_Register));
+}
+
+bool RecordCommand::DoIsRecordable() const
+{
+    return false;
+}
+
+StopRecordingCommand::StopRecordingCommand(KeyStream &keys):
+    m_Keys{keys}
+{
+}
+
+void StopRecordingCommand::DoExecute(Editor &editor, size_t)
+{
+    m_Keys.StopRecording();
+    editor.GetStatusLine().HideRecording();
+}
+
+bool StopRecordingCommand::DoIsRecordable() const
+{
+    return false;
+}
+
+MacroCommand::MacroCommand(KeyStream &keys, Key reg):
+    m_Keys{keys},
+    m_Register{reg}
+{
+}
+
+void MacroCommand::DoExecute(Editor &editor, size_t count)
+{
+    if (!m_Keys.Play(m_Register, count)) {
+        editor.ReportFailure();
+    }
+}
+
+SearchCommand::SearchCommand(SearchDirection direction):
+    m_Direction{direction}
+{
+}
+
+void SearchCommand::DoExecute(Editor &editor, size_t count)
+{
+    const Document &document = editor.GetDocument();
+    const std::string &pattern = editor.GetLastSearch().GetPattern();
+    if (pattern.empty()) {
+        editor.GetStatusLine().ShowMessage("No previous search pattern");
+        editor.ReportFailure();
+        return;
+    }
+
+    SearchMotion motion{m_Direction};
+    if (!motion.HasTarget(editor, count)) {
+        editor.GetStatusLine().ShowMessage("Pattern not found: " + pattern);
+        editor.ReportFailure();
+        return;
+    }
+
+    Position from = document.GetCursor();
+    motion.MoveCursor(editor, count);
+
+    Position to = document.GetCursor();
+    if (motion.IsForward(editor)) {
+        editor.GetStatusLine().ShowMessage(to <= from ? "search hit BOTTOM, continuing at TOP" : "/" + pattern);
+    } else {
+        editor.GetStatusLine().ShowMessage(to >= from ? "search hit TOP, continuing at BOTTOM" : "?" + pattern);
+    }
+}
+
+PageCommand::PageCommand(Viewport &viewport, ScrollDirection direction):
+    m_Viewport{viewport},
+    m_Direction{direction}
+{
+}
+
+void PageCommand::DoExecute(Editor &editor, size_t count)
+{
+    size_t last = editor.GetDocument().GetBuffer().GetLineCount() - 1;
+    size_t height = m_Viewport.GetHeight();
+    size_t page = height > 2 ? height - 2 : 1;
+    size_t top = std::min(m_Viewport.GetTop(), last);
+    bool down = m_Direction == ScrollDirection::k_Down;
+    if (down ? top == last : top == 0) {
+        editor.ReportFailure();
+        return;
+    }
+
+    for (size_t i = 0; i < count; ++i) {
+        if (down) {
+            top = top + height - 1 >= last ? last : top + page;
+        } else {
+            top = top > page ? top - page : 0;
+        }
+    }
+
+    m_Viewport.ScrollTo(top);
+    size_t row = down ? top : std::min(top + height - 1, last);
+    GoToLineMotion{}.MoveCursor(editor, row + 1);
+}
+
+HalfPageCommand::HalfPageCommand(Viewport &viewport, ScrollDirection direction, bool hasCount):
+    m_Viewport{viewport},
+    m_Direction{direction},
+    m_HasCount{hasCount}
+{
+}
+
+void HalfPageCommand::DoExecute(Editor &editor, size_t count)
+{
+    const Document &document = editor.GetDocument();
+    if (m_HasCount) {
+        m_Viewport.SetScrollAmount(count);
+    }
+
+    size_t lines = document.GetBuffer().GetLineCount();
+    size_t amount = m_Viewport.GetScrollAmount();
+    size_t top = m_Viewport.GetTop();
+    size_t row = document.GetCursor().row;
+    bool down = m_Direction == ScrollDirection::k_Down;
+    if (down ? row + 1 == lines : row == 0) {
+        editor.ReportFailure();
+        return;
+    }
+
+    if (down) {
+        size_t height = m_Viewport.GetHeight();
+        size_t maxTop = lines > height ? lines - height : 0;
+        top = std::max(top, std::min(top + amount, maxTop));
+        row = std::min(row + amount, lines - 1);
+    } else {
+        top = top > amount ? top - amount : 0;
+        row = row > amount ? row - amount : 0;
+    }
+
+    m_Viewport.ScrollTo(top);
+    GoToLineMotion{}.MoveCursor(editor, row + 1);
+}
+
+RepeatCommand::RepeatCommand(KeyStream &keys, bool hasCount):
+    m_Keys{keys},
+    m_HasCount{hasCount}
+{
+}
+
+void RepeatCommand::DoExecute(Editor &editor, size_t count)
+{
+    if (!m_Keys.PlayChange(m_HasCount ? count : m_Keys.GetChangeCount())) {
+        editor.ReportFailure();
+    }
+}
+
+CommandLineCommand::CommandLineCommand(char prefix):
+    m_Prefix{prefix}
+{
+}
+
+void CommandLineCommand::DoExecute(Editor &editor, size_t)
+{
+    editor.EnterCommandLine(m_Prefix);
+}
+
+} // namespace Nib

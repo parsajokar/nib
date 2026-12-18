@@ -1,0 +1,271 @@
+#include "Model/Document.h"
+#include "Model/Change.h"
+
+#include <algorithm>
+#include <cctype>
+#include <memory>
+#include <utility>
+
+namespace Nib {
+
+Document::Document(Subject &subject, std::string filename):
+    m_Subject{subject},
+    m_Filename{std::move(filename)}
+{
+    if (m_Filename.empty()) {
+        return;
+    }
+
+    m_Buffer.Load(m_Filename);
+
+    m_Cursor.col = m_Buffer.GetFirstNonBlank(0);
+    ClampCursor();
+    m_WantCol = m_Cursor.col;
+}
+
+const Buffer &Document::GetBuffer() const
+{
+    return m_Buffer;
+}
+
+Position Document::GetCursor() const
+{
+    return m_Cursor;
+}
+
+size_t Document::GetWantCol() const
+{
+    return m_WantCol;
+}
+
+const std::string &Document::GetFilename() const
+{
+    return m_Filename;
+}
+
+Position Document::ApplyInsert(Position at, std::string text)
+{
+    auto change = std::make_unique<InsertTextChange>(at, std::move(text));
+    change->Apply(m_Buffer);
+
+    Position end = change->GetEnd();
+    m_History.Record(std::move(change), m_Cursor);
+
+    return end;
+}
+
+std::string Document::ApplyErase(Position from, Position to)
+{
+    auto change = std::make_unique<EraseTextChange>(from, to);
+    change->Apply(m_Buffer);
+
+    std::string erased = change->GetErased();
+    m_History.Record(std::move(change), m_Cursor);
+
+    return erased;
+}
+
+size_t Document::GetMaxCol() const
+{
+    if (m_Typing) {
+        return m_Buffer.GetLine(m_Cursor.row).size();
+    }
+
+    return m_Buffer.GetLastCol(m_Cursor.row);
+}
+
+void Document::ClampCursor()
+{
+    m_Cursor.row = std::min(m_Cursor.row, m_Buffer.GetLineCount() - 1);
+    m_Cursor.col = std::min(m_Cursor.col, GetMaxCol());
+}
+
+void Document::MoveCursor(Position to, size_t wantCol)
+{
+    m_Cursor = to;
+    ClampCursor();
+    m_WantCol = wantCol;
+
+    m_Subject.NotifyObservers();
+}
+
+void Document::StartTyping()
+{
+    m_Typing = true;
+}
+
+void Document::StopTyping()
+{
+    if (!m_Typing) {
+        return;
+    }
+
+    m_Typing = false;
+    if (m_Cursor.col > 0) {
+        --m_Cursor.col;
+    }
+
+    ClampCursor();
+    m_WantCol = m_Cursor.col;
+
+    m_Subject.NotifyObservers();
+}
+
+Position Document::InsertText(Position at, const std::string &text)
+{
+    Position end = ApplyInsert(at, text);
+
+    m_Subject.NotifyObservers();
+
+    return end;
+}
+
+void Document::InsertAtCursor(const std::string &text)
+{
+    m_Cursor = ApplyInsert(m_Cursor, text);
+    m_WantCol = m_Cursor.col;
+
+    m_Subject.NotifyObservers();
+}
+
+void Document::InsertLines(size_t row, const std::string &text)
+{
+    if (row < m_Buffer.GetLineCount()) {
+        ApplyInsert({row, 0}, text);
+    } else {
+        ApplyInsert(m_Buffer.GetLineEnd(m_Buffer.GetLineCount() - 1), "\n" + text.substr(0, text.size() - 1));
+    }
+
+    m_Cursor = {row, 0};
+    m_WantCol = 0;
+
+    m_Subject.NotifyObservers();
+}
+
+std::string Document::EraseText(Position from, Position to)
+{
+    std::string erased = ApplyErase(from, to);
+
+    m_Cursor = from;
+    ClampCursor();
+    m_WantCol = m_Cursor.col;
+
+    m_Subject.NotifyObservers();
+
+    return erased;
+}
+
+std::string Document::EraseLines(size_t first, size_t last)
+{
+    Position end = m_Buffer.GetLineEnd(last);
+    std::string text = m_Buffer.GetText({first, 0}, end) + "\n";
+
+    if (last + 1 < m_Buffer.GetLineCount()) {
+        ApplyErase({first, 0}, {last + 1, 0});
+    } else if (first > 0) {
+        ApplyErase(m_Buffer.GetLineEnd(first - 1), end);
+    } else {
+        ApplyErase({0, 0}, end);
+    }
+
+    m_Cursor = {std::min(first, m_Buffer.GetLineCount() - 1), 0};
+    m_WantCol = 0;
+
+    m_Subject.NotifyObservers();
+
+    return text;
+}
+
+void Document::JoinLines(size_t count)
+{
+    size_t row = m_Cursor.row;
+    size_t joinCol = 0;
+    for (size_t i = 1; i < count; ++i) {
+        size_t len = m_Buffer.GetLine(row).size();
+        size_t lead = m_Buffer.GetFirstNonBlank(row + 1);
+        std::string spaces = FindJoinSpaces(m_Buffer.GetLine(row), m_Buffer.GetLine(row + 1).substr(lead));
+        ApplyErase({row, len}, {row + 1, lead});
+        if (!spaces.empty()) {
+            ApplyInsert({row, len}, spaces);
+        }
+
+        joinCol = len;
+    }
+
+    m_Cursor = {row, joinCol};
+    ClampCursor();
+    m_WantCol = m_Cursor.col;
+
+    m_Subject.NotifyObservers();
+}
+
+bool Document::Undo(size_t n)
+{
+    m_History.CloseGroup();
+
+    size_t undone = 0;
+    for (; undone < n && m_History.CanUndo(); ++undone) {
+        m_Cursor = m_History.Undo(m_Buffer);
+    }
+
+    ClampCursor();
+    m_WantCol = m_Cursor.col;
+
+    m_Subject.NotifyObservers();
+
+    return undone == n;
+}
+
+void Document::CloseUndoGroup()
+{
+    m_History.CloseGroup();
+}
+
+bool Document::Save(const std::string &path)
+{
+    if (m_Filename.empty()) {
+        m_Filename = path;
+    }
+
+    if (!m_Buffer.Save(path)) {
+        return false;
+    }
+
+    if (path == m_Filename) {
+        m_Buffer.MarkSaved();
+    }
+
+    return true;
+}
+
+bool Document::InsertFile(const std::string &path)
+{
+    Buffer file;
+    if (!file.Load(path)) {
+        return false;
+    }
+
+    size_t last = file.GetLineCount() - 1;
+    InsertLines(m_Cursor.row + 1, file.GetText({0, 0}, file.GetLineEnd(last)) + "\n");
+
+    return true;
+}
+
+std::string Document::FindJoinSpaces(const std::string &line, const std::string &next)
+{
+    if (line.empty() || next.empty() || next.front() == ')') {
+        return "";
+    }
+
+    if (std::isblank(static_cast<unsigned char>(line.back()))) {
+        return "";
+    }
+
+    if (k_SentenceEnds.find(line.back()) != std::string_view::npos) {
+        return "  ";
+    }
+
+    return " ";
+}
+
+} // namespace Nib
