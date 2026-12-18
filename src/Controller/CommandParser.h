@@ -38,7 +38,7 @@ private:
 
     static bool IsMotionPrefix(Key key);
     static std::unique_ptr<Operator> MakeOperator(Key key);
-    static std::unique_ptr<Motion> MakeFindMotion(Key findKey, const std::string &c);
+    static std::unique_ptr<Motion> MakeFindMotion(Key findKey, const std::string &c, bool repeat);
 
     KeyStream &m_Keys;
     Viewport &m_Viewport;

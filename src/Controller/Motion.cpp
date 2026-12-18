@@ -212,12 +212,13 @@ Position FirstNonBlankMotion::DoFindTarget(const Editor &editor, size_t) const
     return cur;
 }
 
-WordMotion::WordMotion(MotionKind kind):
-    Motion{kind}
+WordMotion::WordMotion(MotionKind kind, bool big):
+    Motion{kind},
+    m_Big{big}
 {
 }
 
-WordMotion::CharClass WordMotion::GetCharClass(const Buffer &buffer, Position p)
+WordMotion::CharClass WordMotion::GetCharClass(const Buffer &buffer, Position p) const
 {
     const std::string &line = buffer.GetLine(p.row);
     if (p.col >= line.size()) {
@@ -229,14 +230,14 @@ WordMotion::CharClass WordMotion::GetCharClass(const Buffer &buffer, Position p)
         return CharClass::k_Blank;
     }
 
-    if (std::isalnum(c) || c == '_' || c >= 0x80) {
+    if (m_Big || std::isalnum(c) || c == '_' || c >= 0x80) {
         return CharClass::k_Keyword;
     }
 
     return CharClass::k_Punctuation;
 }
 
-Position WordMotion::FindWordStart(const Editor &editor, size_t count, bool stopAtLineEnd)
+Position WordMotion::FindWordStart(const Editor &editor, size_t count, bool stopAtLineEnd) const
 {
     const Document &document = editor.GetDocument();
     const Buffer &buffer = document.GetBuffer();
@@ -260,7 +261,7 @@ Position WordMotion::FindWordStart(const Editor &editor, size_t count, bool stop
     return p;
 }
 
-Position WordMotion::FindWordEnd(const Editor &editor, size_t count, bool stopAtWordEnd)
+Position WordMotion::FindWordEnd(const Editor &editor, size_t count, bool stopAtWordEnd) const
 {
     const Document &document = editor.GetDocument();
     const Buffer &buffer = document.GetBuffer();
@@ -296,8 +297,8 @@ bool WordMotion::ShouldStop(Step step, bool stopAtLineEnd)
     return step == Step::k_Blocked || (stopAtLineEnd && step != Step::k_InLine);
 }
 
-WordForwardMotion::WordForwardMotion():
-    WordMotion{MotionKind::k_Exclusive}
+WordForwardMotion::WordForwardMotion(bool big):
+    WordMotion{MotionKind::k_Exclusive, big}
 {
 }
 
@@ -311,8 +312,8 @@ Position WordForwardMotion::DoFindOperatorTarget(const Editor &editor, size_t co
     return FindWordStart(editor, count, true);
 }
 
-WordBackwardMotion::WordBackwardMotion():
-    WordMotion{MotionKind::k_Exclusive}
+WordBackwardMotion::WordBackwardMotion(bool big):
+    WordMotion{MotionKind::k_Exclusive, big}
 {
 }
 
@@ -347,8 +348,8 @@ Position WordBackwardMotion::DoFindTarget(const Editor &editor, size_t count) co
     return p;
 }
 
-WordEndMotion::WordEndMotion():
-    WordMotion{MotionKind::k_Inclusive}
+WordEndMotion::WordEndMotion(bool big):
+    WordMotion{MotionKind::k_Inclusive, big}
 {
 }
 
@@ -357,8 +358,8 @@ Position WordEndMotion::DoFindTarget(const Editor &editor, size_t count) const
     return FindWordEnd(editor, count, false);
 }
 
-ChangeWordMotion::ChangeWordMotion():
-    WordMotion{MotionKind::k_Exclusive}
+ChangeWordMotion::ChangeWordMotion(bool big):
+    WordMotion{MotionKind::k_Exclusive, big}
 {
 }
 
@@ -376,9 +377,11 @@ Position ChangeWordMotion::DoFindTarget(const Editor &editor, size_t count) cons
     return end;
 }
 
-FindCharMotion::FindCharMotion(MotionKind kind, std::string c):
+FindCharMotion::FindCharMotion(MotionKind kind, std::string c, bool till, bool repeat):
     Motion{kind},
-    m_Char{std::move(c)}
+    m_Char{std::move(c)},
+    m_Till{till},
+    m_Repeat{repeat}
 {
 }
 
@@ -404,15 +407,26 @@ size_t FindCharMotion::FindCol(const Editor &editor, size_t count) const
     Position cur = document.GetCursor();
     const std::string &line = document.GetBuffer().GetLine(cur.row);
     size_t col = cur.col;
+    if (m_Till && m_Repeat) {
+        size_t next = DoFindNext(line, col, m_Char);
+        if (next != std::string::npos && DoStepBack(line, next) == col) {
+            col = next;
+        }
+    }
+
     for (size_t i = 0; i < count && col != std::string::npos; ++i) {
         col = DoFindNext(line, col, m_Char);
+    }
+
+    if (m_Till && col != std::string::npos) {
+        col = DoStepBack(line, col);
     }
 
     return col;
 }
 
-FindCharForwardMotion::FindCharForwardMotion(std::string c):
-    FindCharMotion{MotionKind::k_Inclusive, std::move(c)}
+FindCharForwardMotion::FindCharForwardMotion(std::string c, bool till, bool repeat):
+    FindCharMotion{MotionKind::k_Inclusive, std::move(c), till, repeat}
 {
 }
 
@@ -421,14 +435,24 @@ size_t FindCharForwardMotion::DoFindNext(const std::string &line, size_t col, co
     return line.find(c, Utf8::FindNextChar(line, col));
 }
 
-FindCharBackwardMotion::FindCharBackwardMotion(std::string c):
-    FindCharMotion{MotionKind::k_Exclusive, std::move(c)}
+size_t FindCharForwardMotion::DoStepBack(const std::string &line, size_t col) const
+{
+    return Utf8::FindPrevChar(line, col);
+}
+
+FindCharBackwardMotion::FindCharBackwardMotion(std::string c, bool till, bool repeat):
+    FindCharMotion{MotionKind::k_Exclusive, std::move(c), till, repeat}
 {
 }
 
 size_t FindCharBackwardMotion::DoFindNext(const std::string &line, size_t col, const std::string &c) const
 {
     return col == 0 ? std::string::npos : line.rfind(c, col - 1);
+}
+
+size_t FindCharBackwardMotion::DoStepBack(const std::string &line, size_t col) const
+{
+    return Utf8::FindNextChar(line, col);
 }
 
 MatchBracketMotion::MatchBracketMotion():

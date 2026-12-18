@@ -108,6 +108,15 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
     case 'S':
         return std::make_unique<OperatorCommand>(MakeOperator('c'), std::make_unique<CurrentLineMotion>());
 
+    case 'D':
+        return std::make_unique<OperatorCommand>(MakeOperator('d'), std::make_unique<LineEndMotion>());
+
+    case 'C':
+        return std::make_unique<OperatorCommand>(MakeOperator('c'), std::make_unique<LineEndMotion>());
+
+    case 'Y':
+        return std::make_unique<OperatorCommand>(MakeOperator('y'), std::make_unique<LineEndMotion>());
+
     case 'r':
         m_CharKey = key;
         return nullptr;
@@ -205,8 +214,8 @@ std::unique_ptr<Command> CommandParser::FeedMotionKey(Key key)
     std::unique_ptr<Motion> motion;
     if (key == m_OperatorKey) {
         motion = std::make_unique<CurrentLineMotion>();
-    } else if (m_OperatorKey == 'c' && key == 'w') {
-        motion = std::make_unique<ChangeWordMotion>();
+    } else if (m_OperatorKey == 'c' && (key == 'w' || key == 'W')) {
+        motion = std::make_unique<ChangeWordMotion>(key == 'W');
     } else {
         motion = MakeMotion(key);
     }
@@ -251,7 +260,7 @@ std::unique_ptr<Command> CommandParser::FeedCharKey(Key key)
     } else {
         m_LastFindKey = charKey;
         m_LastFindChar = Utf8::EncodeChar(static_cast<char32_t>(key));
-        motion = MakeFindMotion(charKey, m_LastFindChar);
+        motion = MakeFindMotion(charKey, m_LastFindChar, false);
     }
 
     if (op) {
@@ -285,13 +294,16 @@ std::unique_ptr<Motion> CommandParser::MakeMotion(Key key) const
         return std::make_unique<UpMotion>();
 
     case 'w':
-        return std::make_unique<WordForwardMotion>();
+    case 'W':
+        return std::make_unique<WordForwardMotion>(key == 'W');
 
     case 'b':
-        return std::make_unique<WordBackwardMotion>();
+    case 'B':
+        return std::make_unique<WordBackwardMotion>(key == 'B');
 
     case 'e':
-        return std::make_unique<WordEndMotion>();
+    case 'E':
+        return std::make_unique<WordEndMotion>(key == 'E');
 
     case '0':
         return std::make_unique<LineStartMotion>();
@@ -319,7 +331,7 @@ std::unique_ptr<Motion> CommandParser::MakeMotion(Key key) const
             return nullptr;
         }
 
-        return MakeFindMotion(m_LastFindKey, m_LastFindChar);
+        return MakeFindMotion(m_LastFindKey, m_LastFindChar, true);
 
     default:
         return nullptr;
@@ -336,6 +348,8 @@ bool CommandParser::IsMotionPrefix(Key key)
     switch (key) {
     case 'f':
     case 'F':
+    case 't':
+    case 'T':
     case 'g':
         return true;
 
@@ -361,13 +375,14 @@ std::unique_ptr<Operator> CommandParser::MakeOperator(Key key)
     }
 }
 
-std::unique_ptr<Motion> CommandParser::MakeFindMotion(Key findKey, const std::string &c)
+std::unique_ptr<Motion> CommandParser::MakeFindMotion(Key findKey, const std::string &c, bool repeat)
 {
-    if (findKey == 'F') {
-        return std::make_unique<FindCharBackwardMotion>(c);
+    bool till = findKey == 't' || findKey == 'T';
+    if (findKey == 'F' || findKey == 'T') {
+        return std::make_unique<FindCharBackwardMotion>(c, till, repeat);
     }
 
-    return std::make_unique<FindCharForwardMotion>(c);
+    return std::make_unique<FindCharForwardMotion>(c, till, repeat);
 }
 
 } // namespace Nib

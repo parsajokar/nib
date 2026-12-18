@@ -102,22 +102,24 @@ private:
 
 class WordMotion : public Motion {
 public:
-    explicit WordMotion(MotionKind kind);
+    WordMotion(MotionKind kind, bool big);
 
 protected:
     enum class CharClass { k_Blank, k_Punctuation, k_Keyword };
 
-    static CharClass GetCharClass(const Buffer &buffer, Position p);
-    static Position FindWordStart(const Editor &editor, size_t count, bool stopAtLineEnd);
-    static Position FindWordEnd(const Editor &editor, size_t count, bool stopAtWordEnd);
+    CharClass GetCharClass(const Buffer &buffer, Position p) const;
+    Position FindWordStart(const Editor &editor, size_t count, bool stopAtLineEnd) const;
+    Position FindWordEnd(const Editor &editor, size_t count, bool stopAtWordEnd) const;
 
 private:
     static bool ShouldStop(Step step, bool stopAtLineEnd);
+
+    bool m_Big;
 };
 
 class WordForwardMotion : public WordMotion {
 public:
-    WordForwardMotion();
+    explicit WordForwardMotion(bool big);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
@@ -126,7 +128,7 @@ private:
 
 class WordBackwardMotion : public WordMotion {
 public:
-    WordBackwardMotion();
+    explicit WordBackwardMotion(bool big);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
@@ -134,7 +136,7 @@ private:
 
 class WordEndMotion : public WordMotion {
 public:
-    WordEndMotion();
+    explicit WordEndMotion(bool big);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
@@ -142,7 +144,7 @@ private:
 
 class ChangeWordMotion : public WordMotion {
 public:
-    ChangeWordMotion();
+    explicit ChangeWordMotion(bool big);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
@@ -150,7 +152,7 @@ private:
 
 class FindCharMotion : public Motion {
 public:
-    FindCharMotion(MotionKind kind, std::string c);
+    FindCharMotion(MotionKind kind, std::string c, bool till, bool repeat);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
@@ -158,24 +160,29 @@ private:
     size_t FindCol(const Editor &editor, size_t count) const;
 
     virtual size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const = 0;
+    virtual size_t DoStepBack(const std::string &line, size_t col) const = 0;
 
     std::string m_Char;
+    bool m_Till;
+    bool m_Repeat;
 };
 
 class FindCharForwardMotion : public FindCharMotion {
 public:
-    explicit FindCharForwardMotion(std::string c);
+    FindCharForwardMotion(std::string c, bool till, bool repeat);
 
 private:
     size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const override;
+    size_t DoStepBack(const std::string &line, size_t col) const override;
 };
 
 class FindCharBackwardMotion : public FindCharMotion {
 public:
-    explicit FindCharBackwardMotion(std::string c);
+    FindCharBackwardMotion(std::string c, bool till, bool repeat);
 
 private:
     size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const override;
+    size_t DoStepBack(const std::string &line, size_t col) const override;
 };
 
 class MatchBracketMotion : public Motion {
