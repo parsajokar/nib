@@ -4,6 +4,7 @@
 #include "Model/Position.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -13,8 +14,8 @@ class Buffer {
 public:
     Buffer();
 
-    bool Load(const std::string &path);
-    bool Save(const std::string &path);
+    bool Load(const std::filesystem::path &path);
+    bool Save(const std::filesystem::path &path);
 
     size_t GetLineCount() const;
     const std::string &GetLine(size_t row) const;

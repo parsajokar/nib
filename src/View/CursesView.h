@@ -7,6 +7,7 @@
 #include "View/Viewport.h"
 
 #include <cstddef>
+#include <map>
 #include <string>
 
 namespace Nib {
@@ -25,6 +26,7 @@ private:
 
     size_t ComputeLineHeight(size_t row, size_t width) const;
     size_t ComputeCursorDisplayCol() const;
+    void RestoreTop();
     void ScrollToCursor(size_t height, size_t width);
     void DrawText(size_t height, size_t width);
     void DrawStatus(size_t row, size_t width);
@@ -37,6 +39,8 @@ private:
     Terminal &m_Terminal;
     const Editor &m_Editor;
     size_t m_Top = 0;
+    size_t m_ShownId = 0;
+    std::map<size_t, size_t> m_Tops;
     int m_CursorRow = 0;
     int m_CursorCol = 0;
 };

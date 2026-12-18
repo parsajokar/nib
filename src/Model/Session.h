@@ -11,15 +11,13 @@ namespace Nib {
 
 class InsertSession {
 public:
-    explicit InsertSession(Document &document);
-
-    void Start(size_t count, bool opensLine);
+    void Start(Document &document, size_t count, bool opensLine);
     void Type(char c);
     void EraseBackward();
     void Finish();
 
 private:
-    Document &m_Document;
+    Document *m_Document = nullptr;
     std::string m_Typed;
     size_t m_Count = 1;
     bool m_OpensLine = false;
@@ -27,9 +25,7 @@ private:
 
 class ReplaceSession {
 public:
-    explicit ReplaceSession(Document &document);
-
-    void Start(size_t count);
+    void Start(Document &document, size_t count);
     void Type(char c);
     void EraseBackward();
     void Finish();
@@ -40,7 +36,7 @@ private:
         std::string original;
     };
 
-    Document &m_Document;
+    Document *m_Document = nullptr;
     std::vector<ReplacedChar> m_Replaced;
     size_t m_Count = 1;
 };

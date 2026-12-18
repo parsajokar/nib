@@ -5,6 +5,7 @@
 #include "Model/StatusLine.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 
 namespace Nib {
@@ -22,6 +23,10 @@ NormalMode::NormalMode(KeyStream &keys, Viewport &viewport):
 
 void NormalMode::DoHandleKey(Editor &editor, Key key)
 {
+    if (key != Keys::k_CtrlW) {
+        editor.CancelClose();
+    }
+
     std::unique_ptr<Command> command = m_Parser.FeedKey(key);
     if (!command) {
         return;
@@ -144,7 +149,11 @@ void CommandLineMode::Execute(Editor &editor, const std::string &command)
         Quit(editor, true);
     } else if (name == "wq") {
         if (Write(editor, arg)) {
-            Quit(editor, true);
+            Quit(editor, false);
+        }
+    } else if (name == "e") {
+        if (!Edit(editor, arg)) {
+            editor.ReportFailure();
         }
     } else if (name == "r") {
         if (ReadFile(editor, arg)) {
@@ -166,26 +175,45 @@ bool CommandLineMode::Write(Editor &editor, const std::string &name)
 {
     Document &document = editor.GetDocument();
     StatusLine &status = editor.GetStatusLine();
-    std::string target = name.empty() ? document.GetFilename() : name;
+    std::filesystem::path target = name.empty() ? document.GetFilename() : std::filesystem::path{name};
     if (target.empty()) {
         status.ShowMessage("No file name");
         return false;
     }
 
     if (!document.Save(target)) {
-        status.ShowMessage("Can't open \"" + target + "\" for writing");
+        status.ShowMessage("Can't open \"" + target.string() + "\" for writing");
         return false;
     }
 
-    status.ShowMessage("\"" + target + "\" written");
+    status.ShowMessage("\"" + target.string() + "\" written");
+
+    return true;
+}
+
+bool CommandLineMode::Edit(Editor &editor, const std::string &name)
+{
+    if (name.empty()) {
+        editor.GetStatusLine().ShowMessage("No file name");
+        return false;
+    }
+
+    editor.OpenDocument(name);
 
     return true;
 }
 
 void CommandLineMode::Quit(Editor &editor, bool force)
 {
-    if (!force && editor.GetDocument().GetBuffer().IsModified()) {
-        editor.GetStatusLine().ShowMessage("No write since last change (add ! to override)");
+    const Document *unsaved = editor.FindUnsavedDocument();
+    if (!force && unsaved) {
+        std::string message = "No write since last change";
+        if (unsaved != &editor.GetDocument()) {
+            const std::filesystem::path &filename = unsaved->GetFilename();
+            message += " for " + (filename.empty() ? std::string{"[No Name]"} : "\"" + filename.string() + "\"");
+        }
+
+        editor.GetStatusLine().ShowMessage(message + " (add ! to override)");
         return;
     }
 
@@ -196,18 +224,18 @@ bool CommandLineMode::ReadFile(Editor &editor, const std::string &path)
 {
     Document &document = editor.GetDocument();
     StatusLine &status = editor.GetStatusLine();
-    std::string target = path.empty() ? document.GetFilename() : path;
+    std::filesystem::path target = path.empty() ? document.GetFilename() : std::filesystem::path{path};
     if (target.empty()) {
         status.ShowMessage("No file name");
         return false;
     }
 
     if (!document.InsertFile(target)) {
-        status.ShowMessage("Can't open file " + target);
+        status.ShowMessage("Can't open file " + target.string());
         return false;
     }
 
-    status.ShowMessage("\"" + target + "\"");
+    status.ShowMessage("\"" + target.string() + "\"");
 
     return true;
 }

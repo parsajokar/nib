@@ -7,6 +7,7 @@
 #include "Model/UndoHistory.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -17,12 +18,14 @@ class Document {
 public:
     static constexpr size_t k_EndOfLine = std::numeric_limits<size_t>::max();
 
-    Document(Subject &subject, std::string filename);
+    Document(Subject &subject, size_t id, std::filesystem::path filename);
 
+    size_t GetId() const;
     const Buffer &GetBuffer() const;
     Position GetCursor() const;
     size_t GetWantCol() const;
-    const std::string &GetFilename() const;
+    const std::filesystem::path &GetFilename() const;
+    bool IsSameFile(const std::filesystem::path &path) const;
 
     void MoveCursor(Position to, size_t wantCol);
     void StartTyping();
@@ -38,8 +41,8 @@ public:
     bool Undo(size_t n);
     void CloseUndoGroup();
 
-    bool Save(const std::string &path);
-    bool InsertFile(const std::string &path);
+    bool Save(const std::filesystem::path &path);
+    bool InsertFile(const std::filesystem::path &path);
 
 private:
     static constexpr std::string_view k_SentenceEnds = ".!?";
@@ -50,14 +53,16 @@ private:
     void ClampCursor();
 
     static std::string FindJoinSpaces(const std::string &line, const std::string &next);
+    static std::filesystem::path MakeCanonical(const std::filesystem::path &path);
 
     Subject &m_Subject;
+    size_t m_Id;
     Buffer m_Buffer;
     UndoHistory m_History;
     Position m_Cursor;
     size_t m_WantCol = 0;
     bool m_Typing = false;
-    std::string m_Filename;
+    std::filesystem::path m_Filename;
 };
 
 } // namespace Nib

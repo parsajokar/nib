@@ -24,6 +24,7 @@ target_sources(
     src/Model/Change.cpp
     src/Model/CommandLine.cpp
     src/Model/Document.cpp
+    src/Model/DocumentManager.cpp
     src/Model/Editor.cpp
     src/Model/Keys.cpp
     src/Model/LastSearch.cpp

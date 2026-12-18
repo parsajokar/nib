@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <system_error>
 #include <utility>
 
 namespace Nib {
 
-Document::Document(Subject &subject, std::string filename):
+Document::Document(Subject &subject, size_t id, std::filesystem::path filename):
     m_Subject{subject},
+    m_Id{id},
     m_Filename{std::move(filename)}
 {
     if (m_Filename.empty()) {
@@ -21,6 +23,11 @@ Document::Document(Subject &subject, std::string filename):
     m_Cursor.col = m_Buffer.GetFirstNonBlank(0);
     ClampCursor();
     m_WantCol = m_Cursor.col;
+}
+
+size_t Document::GetId() const
+{
+    return m_Id;
 }
 
 const Buffer &Document::GetBuffer() const
@@ -38,9 +45,18 @@ size_t Document::GetWantCol() const
     return m_WantCol;
 }
 
-const std::string &Document::GetFilename() const
+const std::filesystem::path &Document::GetFilename() const
 {
     return m_Filename;
+}
+
+bool Document::IsSameFile(const std::filesystem::path &path) const
+{
+    if (m_Filename.empty() || path.empty()) {
+        return false;
+    }
+
+    return MakeCanonical(m_Filename) == MakeCanonical(path);
 }
 
 Position Document::ApplyInsert(Position at, std::string text)
@@ -221,7 +237,7 @@ void Document::CloseUndoGroup()
     m_History.CloseGroup();
 }
 
-bool Document::Save(const std::string &path)
+bool Document::Save(const std::filesystem::path &path)
 {
     if (m_Filename.empty()) {
         m_Filename = path;
@@ -231,14 +247,14 @@ bool Document::Save(const std::string &path)
         return false;
     }
 
-    if (path == m_Filename) {
+    if (IsSameFile(path)) {
         m_Buffer.MarkSaved();
     }
 
     return true;
 }
 
-bool Document::InsertFile(const std::string &path)
+bool Document::InsertFile(const std::filesystem::path &path)
 {
     Buffer file;
     if (!file.Load(path)) {
@@ -266,6 +282,14 @@ std::string Document::FindJoinSpaces(const std::string &line, const std::string 
     }
 
     return " ";
+}
+
+std::filesystem::path Document::MakeCanonical(const std::filesystem::path &path)
+{
+    std::error_code error;
+    std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error);
+
+    return error ? path : canonical;
 }
 
 } // namespace Nib

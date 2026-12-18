@@ -17,5 +17,5 @@ cmake --build build --config RelWithDebInfo
 ## Running
 
 ```sh
-nib [file]
+nib [file ...]
 ```

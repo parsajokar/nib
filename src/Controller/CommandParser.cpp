@@ -142,6 +142,15 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
     case Keys::k_CtrlG:
         return std::make_unique<FileInfoCommand>();
 
+    case Keys::k_CtrlN:
+        return std::make_unique<SwitchFileCommand>(FileDirection::k_Next);
+
+    case Keys::k_CtrlP:
+        return std::make_unique<SwitchFileCommand>(FileDirection::k_Previous);
+
+    case Keys::k_CtrlW:
+        return std::make_unique<CloseFileCommand>();
+
     case Keys::k_CtrlF:
         return std::make_unique<PageCommand>(m_Viewport, ScrollDirection::k_Down);
 

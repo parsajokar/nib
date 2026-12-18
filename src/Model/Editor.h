@@ -3,6 +3,7 @@
 
 #include "Model/CommandLine.h"
 #include "Model/Document.h"
+#include "Model/DocumentManager.h"
 #include "Model/LastSearch.h"
 #include "Model/Observer.h"
 #include "Model/Registers.h"
@@ -10,7 +11,9 @@
 #include "Model/StatusLine.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <string>
+#include <vector>
 
 namespace Nib {
 
@@ -18,10 +21,11 @@ enum class EditMode { k_Normal, k_Insert, k_Replace, k_CommandLine };
 
 class Editor : public Subject {
 public:
-    explicit Editor(std::string filename);
+    explicit Editor(const std::vector<std::filesystem::path> &filenames);
 
     Document &GetDocument();
     const Document &GetDocument() const;
+    const Document *FindUnsavedDocument() const;
     InsertSession &GetInsertSession();
     ReplaceSession &GetReplaceSession();
     CommandLine &GetCommandLine();
@@ -43,14 +47,21 @@ public:
     std::string LeaveCommandLine();
     void Quit();
 
+    void OpenDocument(const std::filesystem::path &filename);
+    void SwitchToNextDocument(size_t count);
+    void SwitchToPreviousDocument(size_t count);
+    void CloseDocument();
+    void CancelClose();
+
     void ReportFailure();
     bool HasFailed() const;
     bool TakeFailure();
 
 private:
     void StartInsert(size_t count, bool opensLine);
+    void ShowDocumentInfo();
 
-    Document m_Document;
+    DocumentManager m_Documents;
     InsertSession m_Insert;
     ReplaceSession m_Replace;
     CommandLine m_CommandLine;
@@ -60,6 +71,7 @@ private:
     EditMode m_Mode = EditMode::k_Normal;
     bool m_Quit = false;
     bool m_Failed = false;
+    bool m_ClosePending = false;
 };
 
 } // namespace Nib

@@ -264,7 +264,7 @@ void FileInfoCommand::DoExecute(Editor &editor, size_t)
     const Document &document = editor.GetDocument();
     const Buffer &buffer = document.GetBuffer();
     size_t lines = buffer.GetLineCount();
-    std::string name = document.GetFilename().empty() ? "[No Name]" : document.GetFilename();
+    std::string name = document.GetFilename().empty() ? "[No Name]" : document.GetFilename().string();
 
     std::string message = "\"" + name + "\"";
     if (buffer.IsModified()) {
@@ -280,6 +280,25 @@ void FileInfoCommand::DoExecute(Editor &editor, size_t)
 bool FileInfoCommand::DoIsRecordable() const
 {
     return false;
+}
+
+SwitchFileCommand::SwitchFileCommand(FileDirection direction):
+    m_Direction{direction}
+{
+}
+
+void SwitchFileCommand::DoExecute(Editor &editor, size_t count)
+{
+    if (m_Direction == FileDirection::k_Next) {
+        editor.SwitchToNextDocument(count);
+    } else {
+        editor.SwitchToPreviousDocument(count);
+    }
+}
+
+void CloseFileCommand::DoExecute(Editor &editor, size_t)
+{
+    editor.CloseDocument();
 }
 
 RecordCommand::RecordCommand(KeyStream &keys, Key reg):

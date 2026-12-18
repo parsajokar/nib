@@ -113,6 +113,23 @@ private:
     bool DoIsRecordable() const override;
 };
 
+enum class FileDirection { k_Next, k_Previous };
+
+class SwitchFileCommand : public Command {
+public:
+    explicit SwitchFileCommand(FileDirection direction);
+
+private:
+    void DoExecute(Editor &editor, size_t count) override;
+
+    FileDirection m_Direction;
+};
+
+class CloseFileCommand : public Command {
+private:
+    void DoExecute(Editor &editor, size_t count) override;
+};
+
 class RecordCommand : public Command {
 public:
     RecordCommand(KeyStream &keys, Key reg);

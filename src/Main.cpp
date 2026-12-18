@@ -4,11 +4,13 @@
 #include "View/CursesView.h"
 #include "View/Terminal.h"
 
-#include <string>
+#include <filesystem>
+#include <vector>
 
 int main(int argc, char *argv[])
 {
-    Nib::Editor editor{argc > 1 ? argv[1] : std::string{}};
+    std::vector<std::filesystem::path> filenames(argv + 1, argv + argc);
+    Nib::Editor editor{filenames};
 
     Nib::Terminal terminal;
     Nib::CursesView view{terminal, editor};

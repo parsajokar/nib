@@ -33,6 +33,18 @@ size_t CursesView::ComputeLineHeight(size_t row, size_t width) const
     return CountScreenRows(cells, width);
 }
 
+void CursesView::RestoreTop()
+{
+    size_t current = m_Editor.GetDocument().GetId();
+    if (current == m_ShownId) {
+        return;
+    }
+
+    m_Tops[m_ShownId] = m_Top;
+    m_Top = m_Tops[current];
+    m_ShownId = current;
+}
+
 void CursesView::ScrollToCursor(size_t height, size_t width)
 {
     const Document &document = m_Editor.GetDocument();
@@ -161,6 +173,8 @@ void CursesView::DoScrollTo(size_t top)
 
 void CursesView::DoNotify()
 {
+    RestoreTop();
+
     int rows = m_Terminal.GetRows();
     int cols = m_Terminal.GetCols();
     if (rows < 2 || cols < 1) {

@@ -51,6 +51,7 @@ private:
     void Search(Editor &editor, const std::string &pattern, bool forward);
 
     static bool Write(Editor &editor, const std::string &name);
+    static bool Edit(Editor &editor, const std::string &name);
     static void Quit(Editor &editor, bool force);
     static bool ReadFile(Editor &editor, const std::string &path);
 

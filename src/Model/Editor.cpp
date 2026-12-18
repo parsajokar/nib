@@ -2,31 +2,34 @@
 #include "Model/Buffer.h"
 #include "Model/Position.h"
 
-#include <utility>
+#include <string>
+#include <system_error>
 
 namespace Nib {
 
-Editor::Editor(std::string filename):
-    m_Document{*this, std::move(filename)},
-    m_Insert{m_Document},
-    m_Replace{m_Document},
+Editor::Editor(const std::vector<std::filesystem::path> &filenames):
+    m_Documents{*this, filenames},
     m_CommandLine{*this},
     m_Status{*this}
 {
-    const std::string &name = m_Document.GetFilename();
-    if (!name.empty()) {
-        m_Status.ShowMessage("\"" + name + "\"");
+    if (!filenames.empty()) {
+        ShowDocumentInfo();
     }
 }
 
 Document &Editor::GetDocument()
 {
-    return m_Document;
+    return m_Documents.GetCurrent();
 }
 
 const Document &Editor::GetDocument() const
 {
-    return m_Document;
+    return m_Documents.GetCurrent();
+}
+
+const Document *Editor::FindUnsavedDocument() const
+{
+    return m_Documents.FindUnsaved();
 }
 
 InsertSession &Editor::GetInsertSession()
@@ -93,26 +96,26 @@ void Editor::OpenLineBelow(size_t count)
 {
     StartInsert(count, true);
 
-    size_t row = m_Document.GetCursor().row;
-    Position end = m_Document.InsertText(m_Document.GetBuffer().GetLineEnd(row), "\n");
-    m_Document.MoveCursor(end, 0);
+    size_t row = GetDocument().GetCursor().row;
+    Position end = GetDocument().InsertText(GetDocument().GetBuffer().GetLineEnd(row), "\n");
+    GetDocument().MoveCursor(end, 0);
 }
 
 void Editor::OpenLineAbove(size_t count)
 {
     StartInsert(count, true);
 
-    size_t row = m_Document.GetCursor().row;
-    m_Document.InsertText({row, 0}, "\n");
-    m_Document.MoveCursor({row, 0}, 0);
+    size_t row = GetDocument().GetCursor().row;
+    GetDocument().InsertText({row, 0}, "\n");
+    GetDocument().MoveCursor({row, 0}, 0);
 }
 
 void Editor::EnterReplace(size_t count)
 {
     m_Status.ClearMessage();
     m_Mode = EditMode::k_Replace;
-    m_Replace.Start(count);
-    m_Document.StartTyping();
+    m_Replace.Start(GetDocument(), count);
+    GetDocument().StartTyping();
 
     NotifyObservers();
 }
@@ -129,7 +132,7 @@ void Editor::EnterNormal()
 
     m_Status.ClearMessage();
     m_Mode = EditMode::k_Normal;
-    m_Document.StopTyping();
+    GetDocument().StopTyping();
 
     NotifyObservers();
 }
@@ -158,6 +161,58 @@ void Editor::Quit()
     m_Quit = true;
 }
 
+void Editor::OpenDocument(const std::filesystem::path &filename)
+{
+    m_Documents.Open(filename);
+    ShowDocumentInfo();
+
+    NotifyObservers();
+}
+
+void Editor::SwitchToNextDocument(size_t count)
+{
+    m_Documents.SwitchToNext(count);
+    ShowDocumentInfo();
+
+    NotifyObservers();
+}
+
+void Editor::SwitchToPreviousDocument(size_t count)
+{
+    m_Documents.SwitchToPrevious(count);
+    ShowDocumentInfo();
+
+    NotifyObservers();
+}
+
+void Editor::CloseDocument()
+{
+    const Document &document = GetDocument();
+    if (document.GetBuffer().IsModified() && !m_ClosePending) {
+        const std::filesystem::path &filename = document.GetFilename();
+        std::string name = filename.empty() ? "[No Name]" : "\"" + filename.string() + "\"";
+        m_ClosePending = true;
+        m_Status.ShowMessage(name + " has unsaved changes, press Ctrl-W again to discard");
+        return;
+    }
+
+    m_ClosePending = false;
+    if (m_Documents.GetCount() == 1) {
+        Quit();
+        return;
+    }
+
+    m_Documents.CloseCurrent();
+    ShowDocumentInfo();
+
+    NotifyObservers();
+}
+
+void Editor::CancelClose()
+{
+    m_ClosePending = false;
+}
+
 void Editor::ReportFailure()
 {
     m_Failed = true;
@@ -180,10 +235,26 @@ void Editor::StartInsert(size_t count, bool opensLine)
 {
     m_Status.ClearMessage();
     m_Mode = EditMode::k_Insert;
-    m_Insert.Start(count, opensLine);
-    m_Document.StartTyping();
+    m_Insert.Start(GetDocument(), count, opensLine);
+    GetDocument().StartTyping();
 
     NotifyObservers();
+}
+
+void Editor::ShowDocumentInfo()
+{
+    const std::filesystem::path &filename = GetDocument().GetFilename();
+    std::string message = filename.empty() ? "[No Name]" : "\"" + filename.string() + "\"";
+    std::error_code error;
+    if (!filename.empty() && !std::filesystem::exists(filename, error)) {
+        message += " [New File]";
+    }
+
+    if (m_Documents.GetCount() > 1) {
+        message += " [" + std::to_string(m_Documents.GetCurrentIndex() + 1) + "/" + std::to_string(m_Documents.GetCount()) + "]";
+    }
+
+    m_Status.ShowMessage(message);
 }
 
 } // namespace Nib

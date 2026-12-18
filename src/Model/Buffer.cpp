@@ -66,7 +66,7 @@ void Buffer::MarkSaved()
     m_Modified = false;
 }
 
-bool Buffer::Load(const std::string &path)
+bool Buffer::Load(const std::filesystem::path &path)
 {
     m_Lines.clear();
     m_Modified = false;
@@ -83,7 +83,7 @@ bool Buffer::Load(const std::string &path)
     return static_cast<bool>(in.eof());
 }
 
-bool Buffer::Save(const std::string &path)
+bool Buffer::Save(const std::filesystem::path &path)
 {
     std::ofstream out{path};
     for (const std::string &s : m_Lines) {
