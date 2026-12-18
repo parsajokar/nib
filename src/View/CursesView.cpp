@@ -121,8 +121,12 @@ void CursesView::DrawStatus(size_t row, size_t width)
         return;
     }
 
-    Position cur = m_Editor.GetDocument().GetCursor();
+    const Document &document = m_Editor.GetDocument();
+    Position cur = document.GetCursor();
     std::string ruler = std::to_string(cur.row + 1) + "," + std::to_string(cur.col + 1);
+    if (document.IsReadOnly()) {
+        ruler = "[readonly]  " + ruler;
+    }
 
     std::string status = GetStatusText();
     const std::string &recording = m_Editor.GetStatusLine().GetRecording();

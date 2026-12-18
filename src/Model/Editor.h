@@ -47,7 +47,7 @@ public:
     std::string LeaveCommandLine();
     void Quit();
 
-    void OpenDocument(const std::filesystem::path &filename);
+    bool OpenDocument(const std::filesystem::path &filename);
     void SwitchToNextDocument(size_t count);
     void SwitchToPreviousDocument(size_t count);
     void CloseDocument();
@@ -61,11 +61,11 @@ private:
     void StartInsert(size_t count, bool opensLine);
     void ShowDocumentInfo();
 
+    StatusLine m_Status;
     DocumentManager m_Documents;
     InsertSession m_Insert;
     ReplaceSession m_Replace;
     CommandLine m_CommandLine;
-    StatusLine m_Status;
     Registers m_Registers;
     LastSearch m_Search;
     EditMode m_Mode = EditMode::k_Normal;

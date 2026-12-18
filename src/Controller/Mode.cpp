@@ -182,7 +182,14 @@ bool CommandLineMode::Write(Editor &editor, const std::string &name)
     }
 
     if (!document.Save(target)) {
-        status.ShowMessage("Can't open \"" + target.string() + "\" for writing");
+        if (!Document::IsFileReadable(target)) {
+            status.ShowMessage("Do not have permission to open the file");
+        } else if (document.IsReadOnly() && document.IsSameFile(target)) {
+            status.ShowMessage("\"" + target.string() + "\" is read-only (use :w <name> to save a copy)");
+        } else {
+            status.ShowMessage("Can't open \"" + target.string() + "\" for writing");
+        }
+
         return false;
     }
 
@@ -198,9 +205,7 @@ bool CommandLineMode::Edit(Editor &editor, const std::string &name)
         return false;
     }
 
-    editor.OpenDocument(name);
-
-    return true;
+    return editor.OpenDocument(name);
 }
 
 void CommandLineMode::Quit(Editor &editor, bool force)

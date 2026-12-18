@@ -271,6 +271,10 @@ void FileInfoCommand::DoExecute(Editor &editor, size_t)
         message += " [Modified]";
     }
 
+    if (document.IsReadOnly()) {
+        message += " [readonly]";
+    }
+
     message += " " + std::to_string(lines) + (lines == 1 ? " line" : " lines");
     message += " --" + std::to_string((document.GetCursor().row + 1) * 100 / lines) + "%--";
 

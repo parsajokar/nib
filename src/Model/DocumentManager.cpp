@@ -4,16 +4,19 @@
 
 namespace Nib {
 
-DocumentManager::DocumentManager(Subject &subject, const std::vector<std::filesystem::path> &filenames):
-    m_Subject{subject}
+DocumentManager::DocumentManager(Subject &subject, StatusLine &status, const std::vector<std::filesystem::path> &filenames):
+    m_Subject{subject},
+    m_Status{status}
 {
     for (const std::filesystem::path &filename : filenames) {
-        Add(filename);
+        Open(filename);
     }
 
     if (m_Documents.empty()) {
         AddUnnamed();
     }
+
+    m_Current = 0;
 }
 
 Document &DocumentManager::GetCurrent()
@@ -51,9 +54,21 @@ const Document *DocumentManager::FindUnsaved() const
     return nullptr;
 }
 
-void DocumentManager::Open(const std::filesystem::path &filename)
+bool DocumentManager::Open(const std::filesystem::path &filename)
 {
-    m_Current = Add(filename);
+    size_t index = Find(filename);
+    if (index == m_Documents.size()) {
+        if (!Document::IsFileReadable(filename)) {
+            m_Status.ShowMessage("Do not have permission to open the file");
+            return false;
+        }
+
+        m_Documents.push_back(std::make_unique<Document>(m_Subject, m_NextId++, filename));
+    }
+
+    m_Current = index;
+
+    return true;
 }
 
 void DocumentManager::SwitchToNext(size_t count)
@@ -77,7 +92,7 @@ void DocumentManager::CloseCurrent()
     m_Current = std::min(m_Current, m_Documents.size() - 1);
 }
 
-size_t DocumentManager::Add(const std::filesystem::path &filename)
+size_t DocumentManager::Find(const std::filesystem::path &filename) const
 {
     for (size_t i = 0; i < m_Documents.size(); ++i) {
         if (m_Documents[i]->IsSameFile(filename)) {
@@ -85,9 +100,7 @@ size_t DocumentManager::Add(const std::filesystem::path &filename)
         }
     }
 
-    m_Documents.push_back(std::make_unique<Document>(m_Subject, m_NextId++, filename));
-
-    return m_Documents.size() - 1;
+    return m_Documents.size();
 }
 
 void DocumentManager::AddUnnamed()

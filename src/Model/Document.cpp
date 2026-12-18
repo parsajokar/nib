@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <memory>
 #include <system_error>
 #include <utility>
@@ -19,6 +20,7 @@ Document::Document(Subject &subject, size_t id, std::filesystem::path filename):
     }
 
     m_Buffer.Load(m_Filename);
+    m_ReadOnly = IsFileReadOnly(m_Filename);
 
     m_Cursor.col = m_Buffer.GetFirstNonBlank(0);
     ClampCursor();
@@ -57,6 +59,11 @@ bool Document::IsSameFile(const std::filesystem::path &path) const
     }
 
     return MakeCanonical(m_Filename) == MakeCanonical(path);
+}
+
+bool Document::IsReadOnly() const
+{
+    return m_ReadOnly;
 }
 
 Position Document::ApplyInsert(Position at, std::string text)
@@ -239,16 +246,21 @@ void Document::CloseUndoGroup()
 
 bool Document::Save(const std::filesystem::path &path)
 {
+    if (!IsFileReadable(path) || !m_Buffer.Save(path)) {
+        if (IsSameFile(path)) {
+            m_ReadOnly = IsFileReadOnly(path);
+        }
+
+        return false;
+    }
+
     if (m_Filename.empty()) {
         m_Filename = path;
     }
 
-    if (!m_Buffer.Save(path)) {
-        return false;
-    }
-
     if (IsSameFile(path)) {
         m_Buffer.MarkSaved();
+        m_ReadOnly = false;
     }
 
     return true;
@@ -290,6 +302,34 @@ std::filesystem::path Document::MakeCanonical(const std::filesystem::path &path)
     std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error);
 
     return error ? path : canonical;
+}
+
+bool Document::IsFileReadable(const std::filesystem::path &path)
+{
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
+        return true;
+    }
+
+    if (std::filesystem::is_directory(path, error)) {
+        return false;
+    }
+
+    std::ifstream probe{path};
+
+    return probe.is_open();
+}
+
+bool Document::IsFileReadOnly(const std::filesystem::path &path)
+{
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
+        return false;
+    }
+
+    std::ofstream probe{path, std::ios::app};
+
+    return !probe.is_open();
 }
 
 } // namespace Nib

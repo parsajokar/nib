@@ -8,11 +8,11 @@
 namespace Nib {
 
 Editor::Editor(const std::vector<std::filesystem::path> &filenames):
-    m_Documents{*this, filenames},
-    m_CommandLine{*this},
-    m_Status{*this}
+    m_Status{*this},
+    m_Documents{*this, m_Status, filenames},
+    m_CommandLine{*this}
 {
-    if (!filenames.empty()) {
+    if (!filenames.empty() && m_Status.GetMessage().empty()) {
         ShowDocumentInfo();
     }
 }
@@ -161,12 +161,17 @@ void Editor::Quit()
     m_Quit = true;
 }
 
-void Editor::OpenDocument(const std::filesystem::path &filename)
+bool Editor::OpenDocument(const std::filesystem::path &filename)
 {
-    m_Documents.Open(filename);
+    if (!m_Documents.Open(filename)) {
+        return false;
+    }
+
     ShowDocumentInfo();
 
     NotifyObservers();
+
+    return true;
 }
 
 void Editor::SwitchToNextDocument(size_t count)
@@ -248,6 +253,10 @@ void Editor::ShowDocumentInfo()
     std::error_code error;
     if (!filename.empty() && !std::filesystem::exists(filename, error)) {
         message += " [New File]";
+    }
+
+    if (GetDocument().IsReadOnly()) {
+        message += " [readonly]";
     }
 
     if (m_Documents.GetCount() > 1) {

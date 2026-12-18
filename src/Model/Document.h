@@ -18,6 +18,8 @@ class Document {
 public:
     static constexpr size_t k_EndOfLine = std::numeric_limits<size_t>::max();
 
+    static bool IsFileReadable(const std::filesystem::path &path);
+
     Document(Subject &subject, size_t id, std::filesystem::path filename);
 
     size_t GetId() const;
@@ -26,6 +28,7 @@ public:
     size_t GetWantCol() const;
     const std::filesystem::path &GetFilename() const;
     bool IsSameFile(const std::filesystem::path &path) const;
+    bool IsReadOnly() const;
 
     void MoveCursor(Position to, size_t wantCol);
     void StartTyping();
@@ -54,6 +57,7 @@ private:
 
     static std::string FindJoinSpaces(const std::string &line, const std::string &next);
     static std::filesystem::path MakeCanonical(const std::filesystem::path &path);
+    static bool IsFileReadOnly(const std::filesystem::path &path);
 
     Subject &m_Subject;
     size_t m_Id;
@@ -63,6 +67,7 @@ private:
     size_t m_WantCol = 0;
     bool m_Typing = false;
     std::filesystem::path m_Filename;
+    bool m_ReadOnly = false;
 };
 
 } // namespace Nib
