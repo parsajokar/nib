@@ -28,6 +28,9 @@ private:
     static constexpr std::string_view k_ModifiedDot = "\uF444";
     static constexpr std::string_view k_Ellipsis = "\u2026";
     static constexpr std::string_view k_TabMarker = "\u2192";
+    static constexpr std::string_view k_TrailingSpaceMarker = "\u00B7";
+    static constexpr std::string_view k_NonBreakingSpaceMarker = "\u2591";
+    static constexpr char32_t k_NonBreakingSpace = 0xA0;
 
     struct Glyph {
         size_t byte;

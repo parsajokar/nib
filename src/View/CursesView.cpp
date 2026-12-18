@@ -318,6 +318,7 @@ std::string CursesView::MakeTabLabel(const Document &document)
 std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, size_t width)
 {
     std::vector<Glyph> glyphs;
+    size_t trailing = line.find_last_not_of(" \t") + 1;
     size_t row = 0;
     size_t col = 0;
     for (size_t i = 0; i < line.size(); i = Utf8::FindNextChar(line, i)) {
@@ -326,6 +327,12 @@ std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, s
             size_t column = row * width + col;
             glyph.width = std::min(Utf8::k_TabStop - column % Utf8::k_TabStop, width - col);
             glyph.text = std::string{k_TabMarker} + std::string(glyph.width - 1, ' ');
+            glyph.style = Style::k_TabMarker;
+        } else if (line[i] == ' ' && i >= trailing) {
+            glyph.text = k_TrailingSpaceMarker;
+            glyph.style = Style::k_TabMarker;
+        } else if (Utf8::DecodeChar(line, i) == k_NonBreakingSpace) {
+            glyph.text = k_NonBreakingSpaceMarker;
             glyph.style = Style::k_TabMarker;
         } else if (Utf8::IsPrintable(line, i) && Utf8::GetCharWidth(line, i) <= width) {
             glyph.width = Utf8::GetCharWidth(line, i);

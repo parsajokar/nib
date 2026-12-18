@@ -102,8 +102,10 @@ void Editor::OpenLineBelow(size_t count)
     StartInsert(count, true);
 
     size_t row = GetDocument().GetCursor().row;
+    std::string indent = GetDocument().GetBuffer().GetIndent(row);
     Position end = GetDocument().InsertText(GetDocument().GetBuffer().GetLineEnd(row), "\n");
     GetDocument().MoveCursor(end, 0);
+    m_Insert.Indent(indent);
 }
 
 void Editor::OpenLineAbove(size_t count)
@@ -111,8 +113,10 @@ void Editor::OpenLineAbove(size_t count)
     StartInsert(count, true);
 
     size_t row = GetDocument().GetCursor().row;
+    std::string indent = GetDocument().GetBuffer().GetIndent(row);
     GetDocument().InsertText({row, 0}, "\n");
     GetDocument().MoveCursor({row, 0}, 0);
+    m_Insert.Indent(indent);
 }
 
 void Editor::EnterReplace(size_t count)

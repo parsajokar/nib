@@ -51,7 +51,7 @@ void InsertMode::DoHandleKey(Editor &editor, Key key)
         break;
 
     case Keys::k_Enter:
-        editor.GetInsertSession().Type("\n");
+        editor.GetInsertSession().BreakLine();
         break;
 
     case Keys::k_Backspace:

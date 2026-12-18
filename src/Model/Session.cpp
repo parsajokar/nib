@@ -14,16 +14,37 @@ void InsertSession::Start(Document &document, size_t count, bool opensLine)
     m_Typed.clear();
     m_Count = std::max<size_t>(count, 1);
     m_OpensLine = opensLine;
+    m_AutoIndent = 0;
 }
 
 void InsertSession::Type(const std::string &text)
 {
+    m_AutoIndent = 0;
     m_Document->InsertAtCursor(text);
     m_Typed += text;
 }
 
+void InsertSession::BreakLine()
+{
+    Position cur = m_Document->GetCursor();
+    std::string indent = m_Document->GetBuffer().GetIndent(cur.row).substr(0, cur.col);
+    RemoveUnusedIndent();
+
+    Type("\n");
+    Indent(indent);
+}
+
+void InsertSession::Indent(const std::string &indent)
+{
+    m_Document->InsertAtCursor(indent);
+    m_Typed += indent;
+    m_AutoIndent = indent.size();
+}
+
 void InsertSession::EraseBackward()
 {
+    m_AutoIndent = 0;
+
     Position cur = m_Document->GetCursor();
     Position prev = cur;
     if (prev.col > 0) {
@@ -42,12 +63,26 @@ void InsertSession::EraseBackward()
 
 void InsertSession::Finish()
 {
+    RemoveUnusedIndent();
+
     std::string text = m_OpensLine ? "\n" + m_Typed : m_Typed;
     for (size_t i = 1; i < m_Count && !text.empty(); ++i) {
         m_Document->InsertAtCursor(text);
     }
 
     m_Typed.clear();
+}
+
+void InsertSession::RemoveUnusedIndent()
+{
+    size_t row = m_Document->GetCursor().row;
+    if (m_AutoIndent == 0 || m_Document->GetBuffer().GetLine(row).size() != m_AutoIndent) {
+        return;
+    }
+
+    m_Document->EraseText({row, 0}, {row, m_AutoIndent});
+    m_Typed.erase(m_Typed.size() - m_AutoIndent);
+    m_AutoIndent = 0;
 }
 
 void ReplaceSession::Start(Document &document, size_t count)

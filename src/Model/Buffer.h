@@ -22,6 +22,7 @@ public:
     Position GetLineEnd(size_t row) const;
     size_t GetLastCol(size_t row) const;
     size_t GetFirstNonBlank(size_t row) const;
+    std::string GetIndent(size_t row) const;
     std::string GetText(Position from, Position to) const;
     bool IsModified() const;
     void MarkSaved();

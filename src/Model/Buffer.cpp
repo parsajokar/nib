@@ -41,6 +41,11 @@ size_t Buffer::GetFirstNonBlank(size_t row) const
     return std::min(line.find_first_not_of(" \t"), line.size());
 }
 
+std::string Buffer::GetIndent(size_t row) const
+{
+    return m_Lines.at(row).substr(0, GetFirstNonBlank(row));
+}
+
 std::string Buffer::GetText(Position from, Position to) const
 {
     std::string text;
