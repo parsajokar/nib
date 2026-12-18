@@ -41,6 +41,12 @@ private:
         Style style;
     };
 
+    struct Highlight {
+        Position from;
+        Position to;
+        Style style;
+    };
+
     void DoNotify() override;
     size_t DoGetHeight() const override;
     size_t DoGetTop() const override;
@@ -52,12 +58,15 @@ private:
     void DrawTabLine(size_t width);
     size_t ComputeGutterWidth(size_t width) const;
     void DrawText(size_t height, size_t width, size_t gutter);
+    std::vector<Highlight> CollectHighlights(size_t first, size_t last) const;
+    void AddSearchHighlights(std::vector<Highlight> &highlights, size_t first, size_t last) const;
     void DrawLineNumber(size_t screenRow, size_t row, size_t gutter);
-    void DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs);
+    void DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs, Style background);
     void DrawStatus(size_t row, size_t width);
     std::string GetStatusText() const;
 
     static std::vector<Glyph> LayoutLine(const std::string &line, size_t width);
+    static void ApplyHighlights(std::vector<Glyph> &glyphs, size_t row, const std::vector<Highlight> &highlights);
     static Position FindScreenPos(const std::vector<Glyph> &glyphs, size_t byte, size_t width);
     static std::string MakeTabLabel(const Document &document);
 

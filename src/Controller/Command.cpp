@@ -393,6 +393,7 @@ void SearchCommand::DoExecute(Editor &editor, size_t count)
         return;
     }
 
+    editor.GetLastSearch().ShowHighlight();
     SearchMotion motion{m_Direction};
     if (!motion.HasTarget(editor, count)) {
         editor.GetStatusLine().ShowMessage("Pattern not found: " + pattern);

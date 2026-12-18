@@ -156,6 +156,9 @@ void CommandLineMode::Execute(Editor &editor, const std::string &command)
         if (!Edit(editor, arg)) {
             editor.ReportFailure();
         }
+    } else if (name == "noh" || name == "nohlsearch") {
+        editor.GetLastSearch().HideHighlight();
+        editor.NotifyObservers();
     } else if (name == "r") {
         if (ReadFile(editor, arg)) {
             FirstNonBlankMotion{}.MoveCursor(editor, 1);

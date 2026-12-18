@@ -18,7 +18,6 @@ Terminal::Terminal()
     if (has_colors()) {
         start_color();
         use_default_colors();
-        InitStyles();
     }
 }
 
@@ -82,7 +81,7 @@ void Terminal::ClearScreen()
     werase(stdscr);
 }
 
-void Terminal::PutText(int row, int col, std::string_view text, Style style)
+void Terminal::PutText(int row, int col, std::string_view text, Style style, Style background)
 {
     if (row < 0 || row >= LINES || col < 0 || col >= COLS) {
         return;
@@ -102,7 +101,7 @@ void Terminal::PutText(int row, int col, std::string_view text, Style style)
         len = Utf8::FindNextChar(line, len);
     }
 
-    int attributes = GetStyleAttributes(style);
+    int attributes = GetAttributes(style, background);
     wattron(stdscr, attributes);
     mvwaddnstr(stdscr, row, col, text.data(), static_cast<int>(len));
     wattroff(stdscr, attributes);
@@ -118,37 +117,92 @@ void Terminal::Present()
     wrefresh(stdscr);
 }
 
-void Terminal::InitStyles()
+int Terminal::GetAttributes(Style style, Style background)
+{
+    Look look = GetLook(style);
+    int attributes = look.bold ? A_BOLD : A_NORMAL;
+    if (!has_colors()) {
+        return attributes;
+    }
+
+    short bg = look.bg != -1 ? look.bg : GetLook(background).bg;
+
+    return attributes | static_cast<int>(COLOR_PAIR(FindPair(look.fg, bg)));
+}
+
+short Terminal::FindPair(short fg, short bg)
+{
+    if (fg == -1 && bg == -1) {
+        return 0;
+    }
+
+    auto it = m_Pairs.find({fg, bg});
+    if (it != m_Pairs.end()) {
+        return it->second;
+    }
+
+    short pair = static_cast<short>(m_Pairs.size() + 1);
+    if (pair >= COLOR_PAIRS) {
+        return 0;
+    }
+
+    init_pair(pair, fg, bg);
+    m_Pairs[{fg, bg}] = pair;
+
+    return pair;
+}
+
+Terminal::Look Terminal::GetLook(Style style)
 {
     bool rich = COLORS >= 256;
     short fill = rich ? 233 : COLOR_BLACK;
     short inactiveBack = rich ? 234 : COLOR_BLACK;
     short inactiveText = rich ? 245 : COLOR_WHITE;
     short activeText = rich ? 255 : COLOR_WHITE;
-    short lineNumber = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
+    short grey = rich ? 243 : (COLORS >= 16 ? 8 : COLOR_WHITE);
+    short cursorLine = rich ? 236 : -1;
+    short searchText = rich ? 255 : COLOR_BLACK;
+    short searchBack = rich ? 58 : COLOR_YELLOW;
+    short currentText = rich ? 234 : COLOR_BLACK;
+    short currentBack = rich ? 222 : COLOR_WHITE;
 
-    init_pair(static_cast<short>(Style::k_TabFill), activeText, fill);
-    init_pair(static_cast<short>(Style::k_TabActive), activeText, -1);
-    init_pair(static_cast<short>(Style::k_TabInactive), inactiveText, inactiveBack);
-    init_pair(static_cast<short>(Style::k_TabActiveEdge), fill, -1);
-    init_pair(static_cast<short>(Style::k_TabInactiveEdge), fill, inactiveBack);
-    init_pair(static_cast<short>(Style::k_LineNumber), lineNumber, -1);
-    init_pair(static_cast<short>(Style::k_CurrentLineNumber), -1, -1);
-    init_pair(static_cast<short>(Style::k_TabMarker), lineNumber, -1);
-}
+    switch (style) {
+    case Style::k_Normal:
+        break;
 
-int Terminal::GetStyleAttributes(Style style)
-{
-    if (style == Style::k_Normal) {
-        return A_NORMAL;
+    case Style::k_TabFill:
+        return {activeText, fill, false};
+
+    case Style::k_TabActive:
+        return {activeText, -1, true};
+
+    case Style::k_TabInactive:
+        return {inactiveText, inactiveBack, false};
+
+    case Style::k_TabActiveEdge:
+        return {fill, -1, false};
+
+    case Style::k_TabInactiveEdge:
+        return {fill, inactiveBack, false};
+
+    case Style::k_LineNumber:
+    case Style::k_TabMarker:
+        return {grey, -1, false};
+
+    case Style::k_CurrentLineNumber:
+        return {-1, -1, true};
+
+    case Style::k_CursorLine:
+        return {-1, cursorLine, false};
+
+    case Style::k_Search:
+        return {searchText, searchBack, false};
+
+    case Style::k_CurrentSearch:
+        return {currentText, currentBack, false};
     }
 
-    int attributes = has_colors() ? static_cast<int>(COLOR_PAIR(static_cast<int>(style))) : A_NORMAL;
-    if (style == Style::k_TabActive || style == Style::k_CurrentLineNumber) {
-        attributes |= A_BOLD;
-    }
-
-    return attributes;
+    return {-1, -1, false};
 }
 
 } // namespace Nib

@@ -129,9 +129,11 @@ void CursesView::DrawText(size_t height, size_t width, size_t gutter)
     const Buffer &buf = document.GetBuffer();
     Position cur = document.GetCursor();
     size_t screenRow = 0;
+    std::vector<Highlight> highlights = CollectHighlights(m_Top, std::min(buf.GetLineCount(), m_Top + height));
 
     for (size_t r = m_Top; r < buf.GetLineCount() && screenRow < height; ++r) {
         std::vector<Glyph> glyphs = LayoutLine(buf.GetLine(r), width);
+        ApplyHighlights(glyphs, r, highlights);
         if (r == cur.row) {
             Position pos = FindScreenPos(glyphs, cur.col, width);
             m_CursorRow = static_cast<int>(k_TextRow + std::min(screenRow + pos.row, height - 1));
@@ -142,14 +144,46 @@ void CursesView::DrawText(size_t height, size_t width, size_t gutter)
             DrawLineNumber(screenRow, r, gutter);
         }
 
+        Style background = r == cur.row ? Style::k_CursorLine : Style::k_Normal;
         size_t h = ComputeLineHeight(r, width);
         for (size_t i = 0; i < h && screenRow < height; ++i, ++screenRow) {
-            DrawGlyphs(screenRow, i, gutter, glyphs);
+            if (background != Style::k_Normal) {
+                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(gutter), std::string(width, ' '), background);
+            }
+
+            DrawGlyphs(screenRow, i, gutter, glyphs, background);
         }
     }
 
     for (; screenRow < height; ++screenRow) {
         m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, "~");
+    }
+}
+
+std::vector<CursesView::Highlight> CursesView::CollectHighlights(size_t first, size_t last) const
+{
+    std::vector<Highlight> highlights;
+    AddSearchHighlights(highlights, first, last);
+
+    return highlights;
+}
+
+void CursesView::AddSearchHighlights(std::vector<Highlight> &highlights, size_t first, size_t last) const
+{
+    const LastSearch &search = m_Editor.GetLastSearch();
+    const std::string &pattern = search.GetPattern();
+    if (!search.IsHighlighted() || pattern.empty()) {
+        return;
+    }
+
+    const Document &document = m_Editor.GetDocument();
+    for (size_t row = first; row < last; ++row) {
+        const std::string &line = document.GetBuffer().GetLine(row);
+        for (size_t col = line.find(pattern); col != std::string::npos; col = line.find(pattern, col + pattern.size())) {
+            Position from{row, col};
+            Style style = from == document.GetCursor() ? Style::k_CurrentSearch : Style::k_Search;
+            highlights.push_back({from, {row, col + pattern.size()}, style});
+        }
     }
 }
 
@@ -166,7 +200,7 @@ void CursesView::DrawLineNumber(size_t screenRow, size_t row, size_t gutter)
     m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, number + " ", style);
 }
 
-void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs)
+void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs, Style background)
 {
     int screen = static_cast<int>(k_TextRow + screenRow);
     std::string run;
@@ -178,7 +212,7 @@ void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const s
         }
 
         if (!run.empty() && glyph.style != runStyle) {
-            m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle);
+            m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle, background);
             run.clear();
         }
 
@@ -191,7 +225,7 @@ void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const s
     }
 
     if (!run.empty()) {
-        m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle);
+        m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle, background);
     }
 }
 
@@ -356,6 +390,18 @@ std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, s
     }
 
     return glyphs;
+}
+
+void CursesView::ApplyHighlights(std::vector<Glyph> &glyphs, size_t row, const std::vector<Highlight> &highlights)
+{
+    for (Glyph &glyph : glyphs) {
+        Position p{row, glyph.byte};
+        for (const Highlight &highlight : highlights) {
+            if (highlight.from <= p && p < highlight.to) {
+                glyph.style = highlight.style;
+            }
+        }
+    }
 }
 
 Position CursesView::FindScreenPos(const std::vector<Glyph> &glyphs, size_t byte, size_t width)
