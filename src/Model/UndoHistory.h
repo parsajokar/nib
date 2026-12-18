@@ -16,7 +16,9 @@ public:
     void CloseGroup();
 
     bool CanUndo() const;
+    bool CanRedo() const;
     Position Undo(Buffer &buffer);
+    Position Redo(Buffer &buffer);
 
 private:
     struct Group {
@@ -25,6 +27,7 @@ private:
     };
 
     std::vector<Group> m_Groups;
+    std::vector<Group> m_Undone;
     Group m_Open;
 };
 

@@ -85,6 +85,11 @@ private:
     void DoExecute(Editor &editor, size_t count) override;
 };
 
+class RedoCommand : public Command {
+private:
+    void DoExecute(Editor &editor, size_t count) override;
+};
+
 class ReplaceCommand : public Command {
 public:
     explicit ReplaceCommand(std::string c);

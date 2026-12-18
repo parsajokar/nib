@@ -137,6 +137,9 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
     case 'u':
         return std::make_unique<UndoCommand>();
 
+    case Keys::k_CtrlR:
+        return std::make_unique<RedoCommand>();
+
     case '.':
         return std::make_unique<RepeatCommand>(m_Keys, hasCount);
 

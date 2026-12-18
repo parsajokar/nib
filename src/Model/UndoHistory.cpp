@@ -10,6 +10,7 @@ void UndoHistory::Record(std::unique_ptr<Change> change, Position cursorBefore)
         m_Open.cursor = cursorBefore;
     }
 
+    m_Undone.clear();
     m_Open.changes.push_back(std::move(change));
 }
 
@@ -28,6 +29,11 @@ bool UndoHistory::CanUndo() const
     return !m_Groups.empty();
 }
 
+bool UndoHistory::CanRedo() const
+{
+    return !m_Undone.empty();
+}
+
 Position UndoHistory::Undo(Buffer &buffer)
 {
     auto &changes = m_Groups.back().changes;
@@ -36,7 +42,22 @@ Position UndoHistory::Undo(Buffer &buffer)
     for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
         (*it)->Revert(buffer);
     }
+
+    m_Undone.push_back(std::move(m_Groups.back()));
     m_Groups.pop_back();
+
+    return cursor;
+}
+
+Position UndoHistory::Redo(Buffer &buffer)
+{
+    Position cursor = m_Undone.back().cursor;
+    for (auto &change : m_Undone.back().changes) {
+        change->Apply(buffer);
+    }
+
+    m_Groups.push_back(std::move(m_Undone.back()));
+    m_Undone.pop_back();
 
     return cursor;
 }

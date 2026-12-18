@@ -43,6 +43,7 @@ public:
     void JoinLines(size_t count);
 
     bool Undo(size_t n);
+    bool Redo(size_t n);
     void CloseUndoGroup();
 
     bool Save(const std::filesystem::path &path);

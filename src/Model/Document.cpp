@@ -249,6 +249,23 @@ bool Document::Undo(size_t n)
     return undone == n;
 }
 
+bool Document::Redo(size_t n)
+{
+    m_History.CloseGroup();
+
+    size_t redone = 0;
+    for (; redone < n && m_History.CanRedo(); ++redone) {
+        m_Cursor = m_History.Redo(m_Buffer);
+    }
+
+    ClampCursor();
+    m_WantCol = ComputeWantCol(m_Cursor.col);
+
+    m_Subject.NotifyObservers();
+
+    return redone == n;
+}
+
 void Document::CloseUndoGroup()
 {
     m_History.CloseGroup();

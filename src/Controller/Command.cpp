@@ -205,6 +205,16 @@ void UndoCommand::DoExecute(Editor &editor, size_t count)
     }
 }
 
+void RedoCommand::DoExecute(Editor &editor, size_t count)
+{
+    StatusLine &status = editor.GetStatusLine();
+    status.ClearMessage();
+    if (!editor.GetDocument().Redo(count)) {
+        status.ShowMessage("Cannot redo further");
+        editor.ReportFailure();
+    }
+}
+
 ReplaceCommand::ReplaceCommand(std::string c):
     m_Char{std::move(c)}
 {
