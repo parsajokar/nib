@@ -92,6 +92,11 @@ bool Editor::IsQuitting() const
     return m_Quit;
 }
 
+bool Editor::IsPicking() const
+{
+    return m_Picking;
+}
+
 void Editor::EnterInsert(size_t count)
 {
     StartInsert(count, false);
@@ -225,6 +230,55 @@ void Editor::CloseDocument()
 void Editor::CancelClose()
 {
     m_ClosePending = false;
+}
+
+void Editor::ToggleSplitView()
+{
+    if (m_Picking) {
+        CancelPicking();
+        return;
+    }
+
+    if (m_Documents.IsCurrentMerged()) {
+        m_Documents.UnmergeCurrent();
+        NotifyObservers();
+        return;
+    }
+
+    if (m_Documents.FindMergeTargets().empty()) {
+        m_Status.ShowMessage("No tab to merge with");
+        ReportFailure();
+        return;
+    }
+
+    m_Picking = true;
+    m_Status.ShowMessage("Press a tab's number to merge it into this tab");
+}
+
+void Editor::MergeWithTab(size_t number)
+{
+    m_Picking = false;
+
+    std::vector<size_t> targets = m_Documents.FindMergeTargets();
+    size_t index = number == 0 ? 9 : number - 1;
+    if (index >= targets.size()) {
+        m_Status.ShowMessage("No tab numbered " + std::to_string(number));
+        ReportFailure();
+        return;
+    }
+
+    m_Documents.MergeCurrentWith(targets[index]);
+    m_Status.ClearMessage();
+}
+
+void Editor::CancelPicking()
+{
+    if (!m_Picking) {
+        return;
+    }
+
+    m_Picking = false;
+    m_Status.ClearMessage();
 }
 
 void Editor::ReportFailure()

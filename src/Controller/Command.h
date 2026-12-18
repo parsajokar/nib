@@ -136,6 +136,11 @@ private:
     void DoExecute(Editor &editor, size_t count) override;
 };
 
+class SplitViewCommand : public Command {
+private:
+    void DoExecute(Editor &editor, size_t count) override;
+};
+
 class RecordCommand : public Command {
 public:
     RecordCommand(KeyStream &keys, Key reg);

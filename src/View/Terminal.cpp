@@ -191,6 +191,7 @@ Terminal::Look Terminal::GetLook(Style style) const
 
     case Style::k_LineNumber:
     case Style::k_TabMarker:
+    case Style::k_PaneSeparator:
         return {m_Grey, -1, false};
 
     case Style::k_CurrentLineNumber:

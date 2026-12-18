@@ -28,6 +28,15 @@ void NormalMode::DoHandleKey(Editor &editor, Key key)
         editor.CancelClose();
     }
 
+    if (editor.IsPicking() && key != Keys::k_CtrlS) {
+        if (Keys::IsDigit(key)) {
+            editor.MergeWithTab(static_cast<size_t>(key - '0'));
+            return;
+        }
+
+        editor.CancelPicking();
+    }
+
     std::unique_ptr<Command> command = m_Parser.FeedKey(key);
     if (!command) {
         return;

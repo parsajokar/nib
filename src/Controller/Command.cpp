@@ -328,6 +328,11 @@ void CloseFileCommand::DoExecute(Editor &editor, size_t)
     editor.CloseDocument();
 }
 
+void SplitViewCommand::DoExecute(Editor &editor, size_t)
+{
+    editor.ToggleSplitView();
+}
+
 RecordCommand::RecordCommand(KeyStream &keys, Key reg):
     m_Keys{keys},
     m_Register{reg}

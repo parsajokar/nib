@@ -17,9 +17,8 @@ CursesView::CursesView(Terminal &terminal, const Editor &editor):
 {
 }
 
-size_t CursesView::ComputeLineHeight(size_t row, size_t width) const
+size_t CursesView::ComputeLineHeight(const Document &document, size_t row, size_t width)
 {
-    const Document &document = m_Editor.GetDocument();
     std::vector<Glyph> glyphs = LayoutLine(document.GetBuffer().GetLine(row), width);
     size_t rows = glyphs.empty() ? 1 : glyphs.back().row + 1;
     if (row == document.GetCursor().row) {
@@ -29,63 +28,64 @@ size_t CursesView::ComputeLineHeight(size_t row, size_t width) const
     return rows;
 }
 
-void CursesView::RestoreTop()
+void CursesView::ScrollToCursor(const Document &document, size_t height, size_t width)
 {
-    size_t current = m_Editor.GetDocument().GetId();
-    if (current == m_ShownId) {
-        return;
-    }
-
-    m_Tops[m_ShownId] = m_Top;
-    m_Top = m_Tops[current];
-    m_ShownId = current;
-}
-
-void CursesView::ScrollToCursor(size_t height, size_t width)
-{
-    const Document &document = m_Editor.GetDocument();
+    size_t &top = m_Tops[document.GetId()];
     size_t row = document.GetCursor().row;
 
     size_t lines = document.GetBuffer().GetLineCount();
-    m_Top = std::min(m_Top, lines - 1);
+    top = std::min(top, lines - 1);
     size_t centerDistance = std::max<size_t>(height / 2, 3) - 1;
-    if (row < m_Top) {
-        m_Top = m_Top - row >= centerDistance ? row - std::min(row, (height - 1) / 2) : row;
+    if (row < top) {
+        top = top - row >= centerDistance ? row - std::min(row, (height - 1) / 2) : row;
         return;
     }
 
-    if (row - m_Top >= height) {
-        size_t below = row - (m_Top + height - 1);
+    if (row - top >= height) {
+        size_t below = row - (top + height - 1);
         if (below + centerDistance < height) {
-            m_Top = row - (height - 1);
+            top = row - (height - 1);
         } else {
             size_t above = below > height + 1 ? (height - 1) / 2 : height / 2;
             size_t lastTop = lines > height ? lines - height : 0;
-            m_Top = std::min(row - above, lastTop);
+            top = std::min(row - above, lastTop);
         }
     }
 
     size_t used = 0;
-    for (size_t r = m_Top; r <= row; ++r) {
-        used += ComputeLineHeight(r, width);
+    for (size_t r = top; r <= row; ++r) {
+        used += ComputeLineHeight(document, r, width);
     }
 
-    while (used > height && m_Top < row) {
-        used -= ComputeLineHeight(m_Top, width);
-        ++m_Top;
+    while (used > height && top < row) {
+        used -= ComputeLineHeight(document, top, width);
+        ++top;
     }
 }
 
 void CursesView::DrawTabLine(size_t width)
 {
     const DocumentManager &documents = m_Editor.GetDocuments();
-    size_t count = documents.GetCount();
-    size_t current = documents.GetCurrentIndex();
+    std::vector<size_t> targets = m_Editor.IsPicking() ? documents.FindMergeTargets() : std::vector<size_t>{};
+    size_t currentStart = documents.FindTabStart(documents.GetCurrentIndex());
 
     std::vector<std::string> labels;
-    for (size_t i = 0; i < count; ++i) {
-        labels.push_back(MakeTabLabel(documents.GetAt(i)));
+    size_t current = 0;
+    for (size_t i = 0; i < documents.GetCount(); ++i) {
+        if (i == currentStart) {
+            current = labels.size();
+        }
+
+        std::string label = MakeTabName(documents.GetAt(i), FindPickNumber(targets, i));
+        if (documents.IsJoinedWithNext(i)) {
+            ++i;
+            label += std::string{k_TabSeparator} + MakeTabName(documents.GetAt(i), "");
+        }
+
+        labels.push_back("  " + label + "  ");
     }
+
+    size_t count = labels.size();
 
     size_t first = 0;
     size_t used = 0;
@@ -115,60 +115,64 @@ void CursesView::DrawTabLine(size_t width)
     }
 }
 
-size_t CursesView::ComputeGutterWidth(size_t width) const
+size_t CursesView::ComputeGutterWidth(const Document &document, size_t width)
 {
-    size_t digits = std::to_string(m_Editor.GetDocument().GetBuffer().GetLineCount()).size();
+    size_t digits = std::to_string(document.GetBuffer().GetLineCount()).size();
     size_t gutter = std::max(digits, k_MinNumberDigits) + 1;
 
     return gutter < width ? gutter : 0;
 }
 
-void CursesView::DrawText(size_t height, size_t width, size_t gutter)
+void CursesView::DrawPane(const Document &document, size_t left, size_t width, size_t height, bool focused)
 {
-    const Document &document = m_Editor.GetDocument();
+    size_t gutter = ComputeGutterWidth(document, width);
+    size_t textWidth = width - gutter;
+    ScrollToCursor(document, height, textWidth);
+
     const Buffer &buf = document.GetBuffer();
     Position cur = document.GetCursor();
+    size_t top = m_Tops[document.GetId()];
     size_t screenRow = 0;
-    std::vector<Highlight> highlights = CollectHighlights(m_Top, std::min(buf.GetLineCount(), m_Top + height));
+    std::vector<Highlight> highlights = CollectHighlights(document, top, std::min(buf.GetLineCount(), top + height), focused);
 
-    for (size_t r = m_Top; r < buf.GetLineCount() && screenRow < height; ++r) {
-        std::vector<Glyph> glyphs = LayoutLine(buf.GetLine(r), width);
+    for (size_t r = top; r < buf.GetLineCount() && screenRow < height; ++r) {
+        std::vector<Glyph> glyphs = LayoutLine(buf.GetLine(r), textWidth);
         ApplyHighlights(glyphs, r, highlights);
-        if (r == cur.row) {
-            Position pos = FindScreenPos(glyphs, cur.col, width);
+        if (focused && r == cur.row) {
+            Position pos = FindScreenPos(glyphs, cur.col, textWidth);
             m_CursorRow = static_cast<int>(k_TextRow + std::min(screenRow + pos.row, height - 1));
-            m_CursorCol = static_cast<int>(gutter + pos.col);
+            m_CursorCol = static_cast<int>(left + gutter + pos.col);
         }
 
         if (gutter > 0) {
-            DrawLineNumber(screenRow, r, gutter);
+            DrawLineNumber(document, screenRow, r, left, gutter);
         }
 
-        Style background = r == cur.row ? Style::k_CursorLine : Style::k_Normal;
-        size_t h = ComputeLineHeight(r, width);
+        Style background = focused && r == cur.row ? Style::k_CursorLine : Style::k_Normal;
+        size_t h = ComputeLineHeight(document, r, textWidth);
         for (size_t i = 0; i < h && screenRow < height; ++i, ++screenRow) {
             if (background != Style::k_Normal) {
-                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(gutter), std::string(width, ' '), background);
+                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(left + gutter), std::string(textWidth, ' '), background);
             }
 
-            DrawGlyphs(screenRow, i, gutter, glyphs, background);
+            DrawGlyphs(screenRow, i, left + gutter, glyphs, background);
         }
     }
 
     for (; screenRow < height; ++screenRow) {
-        m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, "~");
+        m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(left), "~");
     }
 }
 
-std::vector<CursesView::Highlight> CursesView::CollectHighlights(size_t first, size_t last) const
+std::vector<CursesView::Highlight> CursesView::CollectHighlights(const Document &document, size_t first, size_t last, bool focused) const
 {
     std::vector<Highlight> highlights;
-    AddSearchHighlights(highlights, first, last);
+    AddSearchHighlights(highlights, document, first, last, focused);
 
     return highlights;
 }
 
-void CursesView::AddSearchHighlights(std::vector<Highlight> &highlights, size_t first, size_t last) const
+void CursesView::AddSearchHighlights(std::vector<Highlight> &highlights, const Document &document, size_t first, size_t last, bool focused) const
 {
     const LastSearch &search = m_Editor.GetLastSearch();
     const std::string &pattern = search.GetPattern();
@@ -176,20 +180,19 @@ void CursesView::AddSearchHighlights(std::vector<Highlight> &highlights, size_t 
         return;
     }
 
-    const Document &document = m_Editor.GetDocument();
     for (size_t row = first; row < last; ++row) {
         const std::string &line = document.GetBuffer().GetLine(row);
         for (size_t col = line.find(pattern); col != std::string::npos; col = line.find(pattern, col + pattern.size())) {
             Position from{row, col};
-            Style style = from == document.GetCursor() ? Style::k_CurrentSearch : Style::k_Search;
+            Style style = focused && from == document.GetCursor() ? Style::k_CurrentSearch : Style::k_Search;
             highlights.push_back({from, {row, col + pattern.size()}, style});
         }
     }
 }
 
-void CursesView::DrawLineNumber(size_t screenRow, size_t row, size_t gutter)
+void CursesView::DrawLineNumber(const Document &document, size_t screenRow, size_t row, size_t left, size_t gutter)
 {
-    size_t cursorRow = m_Editor.GetDocument().GetCursor().row;
+    size_t cursorRow = document.GetCursor().row;
     bool current = row == cursorRow;
     size_t distance = row > cursorRow ? row - cursorRow : cursorRow - row;
 
@@ -197,10 +200,10 @@ void CursesView::DrawLineNumber(size_t screenRow, size_t row, size_t gutter)
     number.insert(0, gutter - 1 - number.size(), ' ');
 
     Style style = current ? Style::k_CurrentLineNumber : Style::k_LineNumber;
-    m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, number + " ", style);
+    m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(left), number + " ", style);
 }
 
-void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs, Style background)
+void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t left, const std::vector<Glyph> &glyphs, Style background)
 {
     int screen = static_cast<int>(k_TextRow + screenRow);
     std::string run;
@@ -212,7 +215,7 @@ void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const s
         }
 
         if (!run.empty() && glyph.style != runStyle) {
-            m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle, background);
+            m_Terminal.PutText(screen, static_cast<int>(left + runCol), run, runStyle, background);
             run.clear();
         }
 
@@ -225,7 +228,7 @@ void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const s
     }
 
     if (!run.empty()) {
-        m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle, background);
+        m_Terminal.PutText(screen, static_cast<int>(left + runCol), run, runStyle, background);
     }
 }
 
@@ -292,18 +295,18 @@ size_t CursesView::DoGetHeight() const
 
 size_t CursesView::DoGetTop() const
 {
-    return m_Top;
+    auto it = m_Tops.find(m_Editor.GetDocument().GetId());
+
+    return it == m_Tops.end() ? 0 : it->second;
 }
 
 void CursesView::DoScrollTo(size_t top)
 {
-    m_Top = top;
+    m_Tops[m_Editor.GetDocument().GetId()] = top;
 }
 
 void CursesView::DoNotify()
 {
-    RestoreTop();
-
     int rows = m_Terminal.GetRows();
     int cols = m_Terminal.GetCols();
     if (rows < 3 || cols < 1) {
@@ -313,21 +316,31 @@ void CursesView::DoNotify()
     size_t height = static_cast<size_t>(rows - 2);
     size_t width = static_cast<size_t>(cols);
 
-    size_t gutter = ComputeGutterWidth(width);
-    size_t textWidth = width - gutter;
-
     m_Terminal.ClearScreen();
-    ScrollToCursor(height, textWidth);
-
     DrawTabLine(width);
-    DrawText(height, textWidth, gutter);
+
+    const DocumentManager &documents = m_Editor.GetDocuments();
+    size_t current = documents.GetCurrentIndex();
+    size_t first = documents.FindTabStart(current);
+    if (documents.IsJoinedWithNext(first) && width >= k_MinSplitWidth) {
+        size_t leftWidth = (width - 1) / 2;
+        DrawPane(documents.GetAt(first), 0, leftWidth, height, first == current);
+        for (size_t row = 0; row < height; ++row) {
+            m_Terminal.PutText(static_cast<int>(k_TextRow + row), static_cast<int>(leftWidth), k_PaneSeparator, Style::k_PaneSeparator);
+        }
+
+        DrawPane(documents.GetAt(first + 1), leftWidth + 1, width - leftWidth - 1, height, first + 1 == current);
+    } else {
+        DrawPane(m_Editor.GetDocument(), 0, width, height, true);
+    }
+
     DrawStatus(k_TextRow + height, width);
 
     m_Terminal.PlaceCursor(m_CursorRow, m_CursorCol);
     m_Terminal.Present();
 }
 
-std::string CursesView::MakeTabLabel(const Document &document)
+std::string CursesView::MakeTabName(const Document &document, const std::string &number)
 {
     const std::filesystem::path &filename = document.GetFilename();
     std::string name = filename.empty() ? "[No Name]" : filename.filename().string();
@@ -342,11 +355,27 @@ std::string CursesView::MakeTabLabel(const Document &document)
         name = name.substr(0, end) + std::string{k_Ellipsis};
     }
 
-    if (document.GetBuffer().IsModified()) {
-        name += " " + std::string{k_ModifiedDot};
+    if (!number.empty()) {
+        return name + " " + number;
     }
 
-    return "  " + name + "  ";
+    if (document.GetBuffer().IsModified()) {
+        return name + " " + std::string{k_ModifiedDot};
+    }
+
+    return name;
+}
+
+std::string CursesView::FindPickNumber(const std::vector<size_t> &targets, size_t index)
+{
+    auto it = std::find(targets.begin(), targets.end(), index);
+    if (it == targets.end()) {
+        return "";
+    }
+
+    size_t position = static_cast<size_t>(it - targets.begin());
+
+    return std::to_string((position + 1) % 10);
 }
 
 std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, size_t width)

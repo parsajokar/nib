@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace Nib {
@@ -22,13 +23,21 @@ public:
     size_t GetCurrentIndex() const;
     size_t GetCount() const;
     const Document *FindUnsaved() const;
+    size_t FindTabStart(size_t index) const;
+    bool IsJoinedWithNext(size_t index) const;
+    bool IsCurrentMerged() const;
+    std::vector<size_t> FindMergeTargets() const;
 
     bool Open(const std::filesystem::path &filename);
     void SwitchToNext(size_t count);
     void SwitchToPrevious(size_t count);
     void CloseCurrent();
+    void MergeCurrentWith(size_t index);
+    void UnmergeCurrent();
 
 private:
+    static constexpr size_t k_MaxMergeTargets = 10;
+
     size_t Find(const std::filesystem::path &filename) const;
     void AddUnnamed();
 
@@ -37,6 +46,7 @@ private:
     std::vector<std::unique_ptr<Document>> m_Documents;
     size_t m_Current = 0;
     size_t m_NextId = 0;
+    std::set<size_t> m_Joined;
 };
 
 } // namespace Nib

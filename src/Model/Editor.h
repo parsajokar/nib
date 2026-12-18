@@ -38,6 +38,7 @@ public:
     const LastSearch &GetLastSearch() const;
     EditMode GetMode() const;
     bool IsQuitting() const;
+    bool IsPicking() const;
 
     void EnterInsert(size_t count);
     void OpenLineBelow(size_t count);
@@ -53,6 +54,9 @@ public:
     void SwitchToPreviousDocument(size_t count);
     void CloseDocument();
     void CancelClose();
+    void ToggleSplitView();
+    void MergeWithTab(size_t number);
+    void CancelPicking();
 
     void ReportFailure();
     bool HasFailed() const;
@@ -73,6 +77,7 @@ private:
     bool m_Quit = false;
     bool m_Failed = false;
     bool m_ClosePending = false;
+    bool m_Picking = false;
 };
 
 } // namespace Nib

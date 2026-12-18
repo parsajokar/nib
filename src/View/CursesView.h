@@ -23,10 +23,13 @@ private:
     static constexpr size_t k_TextRow = 1;
     static constexpr size_t k_MaxTabName = 18;
     static constexpr size_t k_MinNumberDigits = 3;
+    static constexpr size_t k_MinSplitWidth = 3;
     static constexpr std::string_view k_TabLeftEdge = "\uE0BC";
     static constexpr std::string_view k_TabRightEdge = "\uE0BE";
     static constexpr std::string_view k_ModifiedDot = "\uF444";
     static constexpr std::string_view k_Ellipsis = "\u2026";
+    static constexpr std::string_view k_TabSeparator = " | ";
+    static constexpr std::string_view k_PaneSeparator = "\u2502";
     static constexpr std::string_view k_TabMarker = "\u2192";
     static constexpr std::string_view k_TrailingSpaceMarker = "\u00B7";
     static constexpr std::string_view k_NonBreakingSpaceMarker = "\u2591";
@@ -52,28 +55,26 @@ private:
     size_t DoGetTop() const override;
     void DoScrollTo(size_t top) override;
 
-    size_t ComputeLineHeight(size_t row, size_t width) const;
-    void RestoreTop();
-    void ScrollToCursor(size_t height, size_t width);
+    void ScrollToCursor(const Document &document, size_t height, size_t width);
     void DrawTabLine(size_t width);
-    size_t ComputeGutterWidth(size_t width) const;
-    void DrawText(size_t height, size_t width, size_t gutter);
-    std::vector<Highlight> CollectHighlights(size_t first, size_t last) const;
-    void AddSearchHighlights(std::vector<Highlight> &highlights, size_t first, size_t last) const;
-    void DrawLineNumber(size_t screenRow, size_t row, size_t gutter);
-    void DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs, Style background);
+    void DrawPane(const Document &document, size_t left, size_t width, size_t height, bool focused);
+    std::vector<Highlight> CollectHighlights(const Document &document, size_t first, size_t last, bool focused) const;
+    void AddSearchHighlights(std::vector<Highlight> &highlights, const Document &document, size_t first, size_t last, bool focused) const;
+    void DrawLineNumber(const Document &document, size_t screenRow, size_t row, size_t left, size_t gutter);
+    void DrawGlyphs(size_t screenRow, size_t row, size_t left, const std::vector<Glyph> &glyphs, Style background);
     void DrawStatus(size_t row, size_t width);
     std::string GetStatusText() const;
 
     static std::vector<Glyph> LayoutLine(const std::string &line, size_t width);
     static void ApplyHighlights(std::vector<Glyph> &glyphs, size_t row, const std::vector<Highlight> &highlights);
     static Position FindScreenPos(const std::vector<Glyph> &glyphs, size_t byte, size_t width);
-    static std::string MakeTabLabel(const Document &document);
+    static size_t ComputeLineHeight(const Document &document, size_t row, size_t width);
+    static size_t ComputeGutterWidth(const Document &document, size_t width);
+    static std::string MakeTabName(const Document &document, const std::string &number);
+    static std::string FindPickNumber(const std::vector<size_t> &targets, size_t index);
 
     Terminal &m_Terminal;
     const Editor &m_Editor;
-    size_t m_Top = 0;
-    size_t m_ShownId = 0;
     std::map<size_t, size_t> m_Tops;
     int m_CursorRow = 0;
     int m_CursorCol = 0;

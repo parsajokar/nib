@@ -59,6 +59,35 @@ const Document *DocumentManager::FindUnsaved() const
     return nullptr;
 }
 
+size_t DocumentManager::FindTabStart(size_t index) const
+{
+    return index > 0 && IsJoinedWithNext(index - 1) ? index - 1 : index;
+}
+
+bool DocumentManager::IsJoinedWithNext(size_t index) const
+{
+    return index + 1 < m_Documents.size() && m_Joined.count(m_Documents[index]->GetId()) > 0;
+}
+
+bool DocumentManager::IsCurrentMerged() const
+{
+    return FindTabStart(m_Current) != m_Current || IsJoinedWithNext(m_Current);
+}
+
+std::vector<size_t> DocumentManager::FindMergeTargets() const
+{
+    std::vector<size_t> targets;
+    size_t current = FindTabStart(m_Current);
+    for (size_t i = 0; i < m_Documents.size() && targets.size() < k_MaxMergeTargets; ++i) {
+        bool merged = FindTabStart(i) != i || IsJoinedWithNext(i);
+        if (i != current && !merged) {
+            targets.push_back(i);
+        }
+    }
+
+    return targets;
+}
+
 bool DocumentManager::Open(const std::filesystem::path &filename)
 {
     size_t index = Find(filename);
@@ -89,12 +118,34 @@ void DocumentManager::SwitchToPrevious(size_t count)
 
 void DocumentManager::CloseCurrent()
 {
+    m_Joined.erase(GetCurrent().GetId());
+    if (m_Current > 0) {
+        m_Joined.erase(m_Documents[m_Current - 1]->GetId());
+    }
+
     m_Documents.erase(m_Documents.begin() + m_Current);
     if (m_Documents.empty()) {
         AddUnnamed();
     }
 
     m_Current = std::min(m_Current, m_Documents.size() - 1);
+}
+
+void DocumentManager::MergeCurrentWith(size_t index)
+{
+    std::unique_ptr<Document> document = std::move(m_Documents[index]);
+    m_Documents.erase(m_Documents.begin() + index);
+    if (index < m_Current) {
+        --m_Current;
+    }
+
+    m_Documents.insert(m_Documents.begin() + m_Current + 1, std::move(document));
+    m_Joined.insert(GetCurrent().GetId());
+}
+
+void DocumentManager::UnmergeCurrent()
+{
+    m_Joined.erase(m_Documents[FindTabStart(m_Current)]->GetId());
 }
 
 size_t DocumentManager::Find(const std::filesystem::path &filename) const

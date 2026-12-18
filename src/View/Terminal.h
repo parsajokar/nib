@@ -22,7 +22,8 @@ enum class Style {
     k_TabMarker,
     k_CursorLine,
     k_Search,
-    k_CurrentSearch
+    k_CurrentSearch,
+    k_PaneSeparator
 };
 
 class Terminal {

@@ -166,6 +166,9 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
     case Keys::k_CtrlW:
         return std::make_unique<CloseFileCommand>();
 
+    case Keys::k_CtrlS:
+        return std::make_unique<SplitViewCommand>();
+
     case Keys::k_CtrlF:
         return std::make_unique<PageCommand>(m_Viewport, ScrollDirection::k_Down);
 
