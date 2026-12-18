@@ -12,7 +12,7 @@ namespace Nib {
 class InsertSession {
 public:
     void Start(Document &document, size_t count, bool opensLine);
-    void Type(char c);
+    void Type(const std::string &text);
     void EraseBackward();
     void Finish();
 
@@ -26,13 +26,13 @@ private:
 class ReplaceSession {
 public:
     void Start(Document &document, size_t count);
-    void Type(char c);
+    void Type(const std::string &text);
     void EraseBackward();
     void Finish();
 
 private:
     struct ReplacedChar {
-        char typed;
+        std::string typed;
         std::string original;
     };
 

@@ -150,32 +150,32 @@ private:
 
 class FindCharMotion : public Motion {
 public:
-    FindCharMotion(MotionKind kind, char c);
+    FindCharMotion(MotionKind kind, std::string c);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
     bool DoHasTarget(const Editor &editor, size_t count) const override;
     size_t FindCol(const Editor &editor, size_t count) const;
 
-    virtual size_t DoFindNext(const std::string &line, size_t col, char c) const = 0;
+    virtual size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const = 0;
 
-    char m_Char;
+    std::string m_Char;
 };
 
 class FindCharForwardMotion : public FindCharMotion {
 public:
-    explicit FindCharForwardMotion(char c);
+    explicit FindCharForwardMotion(std::string c);
 
 private:
-    size_t DoFindNext(const std::string &line, size_t col, char c) const override;
+    size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const override;
 };
 
 class FindCharBackwardMotion : public FindCharMotion {
 public:
-    explicit FindCharBackwardMotion(char c);
+    explicit FindCharBackwardMotion(std::string c);
 
 private:
-    size_t DoFindNext(const std::string &line, size_t col, char c) const override;
+    size_t DoFindNext(const std::string &line, size_t col, const std::string &c) const override;
 };
 
 class MatchBracketMotion : public Motion {

@@ -1,8 +1,10 @@
 #include "Controller/Motion.h"
 #include "Model/Document.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 namespace Nib {
 
@@ -48,10 +50,10 @@ void Motion::MoveCursor(Editor &editor, size_t count) const
 
 Motion::Step Motion::StepForward(const Buffer &buffer, Position &p)
 {
-    size_t len = buffer.GetLine(p.row).size();
-    if (p.col < len) {
-        ++p.col;
-        return p.col < len ? Step::k_InLine : Step::k_LineEnd;
+    const std::string &line = buffer.GetLine(p.row);
+    if (p.col < line.size()) {
+        p.col = Utf8::FindNextChar(line, p.col);
+        return p.col < line.size() ? Step::k_InLine : Step::k_LineEnd;
     }
 
     if (p.row + 1 < buffer.GetLineCount()) {
@@ -65,7 +67,7 @@ Motion::Step Motion::StepForward(const Buffer &buffer, Position &p)
 bool Motion::StepBackward(const Buffer &buffer, Position &p)
 {
     if (p.col > 0) {
-        --p.col;
+        p.col = Utf8::FindPrevChar(buffer.GetLine(p.row), p.col);
         return true;
     }
 
@@ -116,8 +118,12 @@ LeftMotion::LeftMotion():
 
 Position LeftMotion::DoFindTarget(const Editor &editor, size_t count) const
 {
-    Position cur = editor.GetDocument().GetCursor();
-    cur.col -= std::min(count, cur.col);
+    const Document &document = editor.GetDocument();
+    Position cur = document.GetCursor();
+    const std::string &line = document.GetBuffer().GetLine(cur.row);
+    for (size_t i = 0; i < count && cur.col > 0; ++i) {
+        cur.col = Utf8::FindPrevChar(line, cur.col);
+    }
 
     return cur;
 }
@@ -131,8 +137,10 @@ Position RightMotion::DoFindTarget(const Editor &editor, size_t count) const
 {
     const Document &document = editor.GetDocument();
     Position cur = document.GetCursor();
-    size_t len = document.GetBuffer().GetLine(cur.row).size();
-    cur.col = std::min(cur.col + count, len);
+    const std::string &line = document.GetBuffer().GetLine(cur.row);
+    for (size_t i = 0; i < count && cur.col < line.size(); ++i) {
+        cur.col = Utf8::FindNextChar(line, cur.col);
+    }
 
     return cur;
 }
@@ -144,13 +152,15 @@ VerticalMotion::VerticalMotion():
 
 Position VerticalMotion::FindTargetInRow(const Editor &editor, size_t row)
 {
-    const Document &document = editor.GetDocument();
-    return {row, std::min(document.GetWantCol(), document.GetBuffer().GetLastCol(row))};
+    const Buffer &buffer = editor.GetDocument().GetBuffer();
+    size_t col = Utf8::FindColAtColumn(buffer.GetLine(row), editor.GetDocument().GetWantCol());
+
+    return {row, std::min(col, buffer.GetLastCol(row))};
 }
 
-size_t VerticalMotion::DoFindWantCol(const Editor &editor, Position) const
+size_t VerticalMotion::DoFindWantCol(const Editor &, Position) const
 {
-    return editor.GetDocument().GetWantCol();
+    return Document::k_KeepWantCol;
 }
 
 Position DownMotion::DoFindTarget(const Editor &editor, size_t count) const
@@ -219,7 +229,7 @@ WordMotion::CharClass WordMotion::GetCharClass(const Buffer &buffer, Position p)
         return CharClass::k_Blank;
     }
 
-    if (std::isalnum(c) || c == '_') {
+    if (std::isalnum(c) || c == '_' || c >= 0x80) {
         return CharClass::k_Keyword;
     }
 
@@ -361,14 +371,14 @@ Position ChangeWordMotion::DoFindTarget(const Editor &editor, size_t count) cons
     }
 
     Position end = FindWordEnd(editor, count, true);
-    end.col = std::min(end.col + 1, buffer.GetLine(end.row).size());
+    end.col = Utf8::FindNextChar(buffer.GetLine(end.row), end.col);
 
     return end;
 }
 
-FindCharMotion::FindCharMotion(MotionKind kind, char c):
+FindCharMotion::FindCharMotion(MotionKind kind, std::string c):
     Motion{kind},
-    m_Char{c}
+    m_Char{std::move(c)}
 {
 }
 
@@ -401,22 +411,22 @@ size_t FindCharMotion::FindCol(const Editor &editor, size_t count) const
     return col;
 }
 
-FindCharForwardMotion::FindCharForwardMotion(char c):
-    FindCharMotion{MotionKind::k_Inclusive, c}
+FindCharForwardMotion::FindCharForwardMotion(std::string c):
+    FindCharMotion{MotionKind::k_Inclusive, std::move(c)}
 {
 }
 
-size_t FindCharForwardMotion::DoFindNext(const std::string &line, size_t col, char c) const
+size_t FindCharForwardMotion::DoFindNext(const std::string &line, size_t col, const std::string &c) const
 {
-    return line.find(c, col + 1);
+    return line.find(c, Utf8::FindNextChar(line, col));
 }
 
-FindCharBackwardMotion::FindCharBackwardMotion(char c):
-    FindCharMotion{MotionKind::k_Exclusive, c}
+FindCharBackwardMotion::FindCharBackwardMotion(std::string c):
+    FindCharMotion{MotionKind::k_Exclusive, std::move(c)}
 {
 }
 
-size_t FindCharBackwardMotion::DoFindNext(const std::string &line, size_t col, char c) const
+size_t FindCharBackwardMotion::DoFindNext(const std::string &line, size_t col, const std::string &c) const
 {
     return col == 0 ? std::string::npos : line.rfind(c, col - 1);
 }

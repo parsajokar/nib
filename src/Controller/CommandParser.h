@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Nib {
@@ -37,7 +38,7 @@ private:
 
     static bool IsFindKey(Key key);
     static std::unique_ptr<Operator> MakeOperator(Key key);
-    static std::unique_ptr<Motion> MakeFindMotion(Key findKey, char c);
+    static std::unique_ptr<Motion> MakeFindMotion(Key findKey, const std::string &c);
 
     KeyStream &m_Keys;
     Viewport &m_Viewport;
@@ -50,7 +51,7 @@ private:
     size_t m_OperatorCount = 1;
     Key m_CharKey = Keys::k_None;
     Key m_LastFindKey = Keys::k_None;
-    char m_LastFindChar = 0;
+    std::string m_LastFindChar;
 };
 
 } // namespace Nib

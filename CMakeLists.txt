@@ -34,6 +34,7 @@ target_sources(
     src/Model/Session.cpp
     src/Model/StatusLine.cpp
     src/Model/UndoHistory.cpp
+    src/Model/Utf8.cpp
 
     src/View/CursesView.cpp
     src/View/Terminal.cpp

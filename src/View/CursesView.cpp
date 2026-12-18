@@ -2,8 +2,8 @@
 #include "Model/Buffer.h"
 #include "Model/Document.h"
 #include "Model/DocumentManager.h"
-#include "Model/Keys.h"
 #include "Model/Position.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -17,23 +17,16 @@ CursesView::CursesView(Terminal &terminal, const Editor &editor):
 {
 }
 
-size_t CursesView::ComputeCursorDisplayCol() const
-{
-    const Document &document = m_Editor.GetDocument();
-    Position cur = document.GetCursor();
-    return ComputeDisplayWidth(document.GetBuffer().GetLine(cur.row), cur.col);
-}
-
 size_t CursesView::ComputeLineHeight(size_t row, size_t width) const
 {
     const Document &document = m_Editor.GetDocument();
-    const std::string &s = document.GetBuffer().GetLine(row);
-    size_t cells = ComputeDisplayWidth(s, s.size());
+    std::vector<Glyph> glyphs = LayoutLine(document.GetBuffer().GetLine(row), width);
+    size_t rows = glyphs.empty() ? 1 : glyphs.back().row + 1;
     if (row == document.GetCursor().row) {
-        cells = std::max(cells, ComputeCursorDisplayCol() + 1);
+        rows = std::max(rows, FindScreenPos(glyphs, document.GetCursor().col, width).row + 1);
     }
 
-    return CountScreenRows(cells, width);
+    return rows;
 }
 
 void CursesView::RestoreTop()
@@ -97,11 +90,11 @@ void CursesView::DrawTabLine(size_t width)
     size_t first = 0;
     size_t used = 0;
     for (size_t i = 0; i <= current; ++i) {
-        used += CountChars(labels[i]) + 2;
+        used += Utf8::ComputeWidth(labels[i]) + 2;
     }
 
     while (used > width && first < current) {
-        used -= CountChars(labels[first]) + 2;
+        used -= Utf8::ComputeWidth(labels[first]) + 2;
         ++first;
     }
 
@@ -115,7 +108,7 @@ void CursesView::DrawTabLine(size_t width)
         ++col;
 
         m_Terminal.PutText(0, static_cast<int>(col), labels[i], active ? Style::k_TabActive : Style::k_TabInactive);
-        col += CountChars(labels[i]);
+        col += Utf8::ComputeWidth(labels[i]);
 
         m_Terminal.PutText(0, static_cast<int>(col), k_TabRightEdge, edge);
         ++col;
@@ -138,22 +131,20 @@ void CursesView::DrawText(size_t height, size_t width, size_t gutter)
     size_t screenRow = 0;
 
     for (size_t r = m_Top; r < buf.GetLineCount() && screenRow < height; ++r) {
+        std::vector<Glyph> glyphs = LayoutLine(buf.GetLine(r), width);
         if (r == cur.row) {
-            size_t dc = ComputeCursorDisplayCol();
-            m_CursorRow = static_cast<int>(k_TextRow + std::min(screenRow + dc / width, height - 1));
-            m_CursorCol = static_cast<int>(gutter + dc % width);
+            Position pos = FindScreenPos(glyphs, cur.col, width);
+            m_CursorRow = static_cast<int>(k_TextRow + std::min(screenRow + pos.row, height - 1));
+            m_CursorCol = static_cast<int>(gutter + pos.col);
         }
 
         if (gutter > 0) {
             DrawLineNumber(screenRow, r, gutter);
         }
 
-        std::string text = ExpandLine(buf.GetLine(r));
         size_t h = ComputeLineHeight(r, width);
         for (size_t i = 0; i < h && screenRow < height; ++i, ++screenRow) {
-            if (i * width < text.size()) {
-                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), static_cast<int>(gutter), text.substr(i * width, width));
-            }
+            DrawGlyphs(screenRow, i, gutter, glyphs);
         }
     }
 
@@ -175,6 +166,35 @@ void CursesView::DrawLineNumber(size_t screenRow, size_t row, size_t gutter)
     m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, number + " ", style);
 }
 
+void CursesView::DrawGlyphs(size_t screenRow, size_t row, size_t gutter, const std::vector<Glyph> &glyphs)
+{
+    int screen = static_cast<int>(k_TextRow + screenRow);
+    std::string run;
+    size_t runCol = 0;
+    Style runStyle = Style::k_Normal;
+    for (const Glyph &glyph : glyphs) {
+        if (glyph.row != row) {
+            continue;
+        }
+
+        if (!run.empty() && glyph.style != runStyle) {
+            m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle);
+            run.clear();
+        }
+
+        if (run.empty()) {
+            runCol = glyph.col;
+            runStyle = glyph.style;
+        }
+
+        run += glyph.text;
+    }
+
+    if (!run.empty()) {
+        m_Terminal.PutText(screen, static_cast<int>(gutter + runCol), run, runStyle);
+    }
+}
+
 void CursesView::DrawStatus(size_t row, size_t width)
 {
     int r = static_cast<int>(row);
@@ -184,13 +204,17 @@ void CursesView::DrawStatus(size_t row, size_t width)
         m_Terminal.PutText(r, 0, cmd);
 
         m_CursorRow = r;
-        m_CursorCol = static_cast<int>(std::min(cmd.size(), width - 1));
+        m_CursorCol = static_cast<int>(std::min(Utf8::ComputeWidth(cmd), width - 1));
         return;
     }
 
     const Document &document = m_Editor.GetDocument();
     Position cur = document.GetCursor();
     std::string ruler = std::to_string(cur.row + 1) + "," + std::to_string(cur.col + 1);
+    size_t column = Utf8::ComputeColumns(document.GetBuffer().GetLine(cur.row), cur.col) + 1;
+    if (column != cur.col + 1) {
+        ruler += "-" + std::to_string(column);
+    }
     if (document.IsReadOnly()) {
         ruler = "[readonly]  " + ruler;
     }
@@ -269,63 +293,16 @@ void CursesView::DoNotify()
     m_Terminal.Present();
 }
 
-size_t CursesView::ComputeDisplayWidth(const std::string &s, size_t bytes)
-{
-    size_t cells = 0;
-    for (size_t i = 0; i < bytes && i < s.size(); ++i) {
-        cells = s[i] == '\t' ? (cells / k_TabStop + 1) * k_TabStop : cells + 1;
-    }
-
-    return cells;
-}
-
-std::string CursesView::ExpandLine(const std::string &s)
-{
-    std::string out;
-    for (char c : s) {
-        if (c == '\t') {
-            out.append(k_TabStop - out.size() % k_TabStop, ' ');
-        } else {
-            out += Keys::IsPrintable(c) ? c : '?';
-        }
-    }
-
-    return out;
-}
-
-size_t CursesView::CountScreenRows(size_t cells, size_t width)
-{
-    return std::max<size_t>(1, (cells + width - 1) / width);
-}
-
-size_t CursesView::CountChars(const std::string &s)
-{
-    size_t count = 0;
-    for (char c : s) {
-        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) {
-            ++count;
-        }
-    }
-
-    return count;
-}
-
 std::string CursesView::MakeTabLabel(const Document &document)
 {
     const std::filesystem::path &filename = document.GetFilename();
     std::string name = filename.empty() ? "[No Name]" : filename.filename().string();
-    if (CountChars(name) > k_MaxTabName) {
-        size_t chars = 0;
+    if (Utf8::ComputeWidth(name) > k_MaxTabName) {
+        size_t width = 0;
         size_t end = 0;
-        for (; end < name.size(); ++end) {
-            bool startsChar = (static_cast<unsigned char>(name[end]) & 0xC0) != 0x80;
-            if (startsChar && chars == k_MaxTabName - 1) {
-                break;
-            }
-
-            if (startsChar) {
-                ++chars;
-            }
+        while (end < name.size() && width + Utf8::GetCharWidth(name, end) < k_MaxTabName) {
+            width += Utf8::GetCharWidth(name, end);
+            end = Utf8::FindNextChar(name, end);
         }
 
         name = name.substr(0, end) + std::string{k_Ellipsis};
@@ -336,6 +313,63 @@ std::string CursesView::MakeTabLabel(const Document &document)
     }
 
     return "  " + name + "  ";
+}
+
+std::vector<CursesView::Glyph> CursesView::LayoutLine(const std::string &line, size_t width)
+{
+    std::vector<Glyph> glyphs;
+    size_t row = 0;
+    size_t col = 0;
+    for (size_t i = 0; i < line.size(); i = Utf8::FindNextChar(line, i)) {
+        Glyph glyph{i, 0, 0, 1, "?", Style::k_Normal};
+        if (line[i] == '\t') {
+            size_t column = row * width + col;
+            glyph.width = std::min(Utf8::k_TabStop - column % Utf8::k_TabStop, width - col);
+            glyph.text = std::string{k_TabMarker} + std::string(glyph.width - 1, ' ');
+            glyph.style = Style::k_TabMarker;
+        } else if (Utf8::IsPrintable(line, i) && Utf8::GetCharWidth(line, i) <= width) {
+            glyph.width = Utf8::GetCharWidth(line, i);
+            glyph.text = line.substr(i, Utf8::GetCharLength(line, i));
+        }
+
+        if (col + glyph.width > width) {
+            ++row;
+            col = 0;
+        }
+
+        glyph.row = row;
+        glyph.col = col;
+        glyphs.push_back(glyph);
+
+        col += glyph.width;
+        if (col >= width) {
+            ++row;
+            col = 0;
+        }
+    }
+
+    return glyphs;
+}
+
+Position CursesView::FindScreenPos(const std::vector<Glyph> &glyphs, size_t byte, size_t width)
+{
+    for (const Glyph &glyph : glyphs) {
+        if (glyph.byte == byte) {
+            return {glyph.row, glyph.col};
+        }
+    }
+
+    if (glyphs.empty()) {
+        return {0, 0};
+    }
+
+    const Glyph &last = glyphs.back();
+    size_t col = last.col + last.width;
+    if (col >= width) {
+        return {last.row + 1, 0};
+    }
+
+    return {last.row, col};
 }
 
 } // namespace Nib

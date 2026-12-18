@@ -1,4 +1,5 @@
 #include "Model/CommandLine.h"
+#include "Model/Utf8.h"
 
 namespace Nib {
 
@@ -24,16 +25,16 @@ void CommandLine::Open(char prefix)
     m_Subject.NotifyObservers();
 }
 
-void CommandLine::Type(char c)
+void CommandLine::Type(const std::string &text)
 {
-    m_Text += c;
+    m_Text += text;
 
     m_Subject.NotifyObservers();
 }
 
 void CommandLine::Erase()
 {
-    m_Text.pop_back();
+    m_Text.erase(Utf8::FindPrevChar(m_Text, m_Text.size()));
 
     m_Subject.NotifyObservers();
 }

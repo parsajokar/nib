@@ -17,6 +17,7 @@ namespace Nib {
 class Document {
 public:
     static constexpr size_t k_EndOfLine = std::numeric_limits<size_t>::max();
+    static constexpr size_t k_KeepWantCol = std::numeric_limits<size_t>::max() - 1;
 
     static bool IsFileReadable(const std::filesystem::path &path);
 
@@ -54,6 +55,7 @@ private:
     std::string ApplyErase(Position from, Position to);
     size_t GetMaxCol() const;
     void ClampCursor();
+    size_t ComputeWantCol(size_t col) const;
 
     static std::string FindJoinSpaces(const std::string &line, const std::string &next);
     static std::filesystem::path MakeCanonical(const std::filesystem::path &path);

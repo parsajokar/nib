@@ -1,4 +1,5 @@
 #include "Controller/CommandParser.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <utility>
@@ -217,13 +218,13 @@ std::unique_ptr<Command> CommandParser::FeedCharKey(Key key)
     Key charKey = m_CharKey;
     m_CharKey = Keys::k_None;
     std::unique_ptr<Operator> op = std::move(m_Operator);
-    if (key == Keys::k_Escape) {
+    if (key == Keys::k_Escape || key < 0 || key > 0x10FFFF) {
         return nullptr;
     }
 
     switch (charKey) {
     case 'r':
-        return std::make_unique<ReplaceCommand>(static_cast<char>(key));
+        return std::make_unique<ReplaceCommand>(Utf8::EncodeChar(static_cast<char32_t>(key)));
 
     case 'q':
         return std::make_unique<RecordCommand>(m_Keys, key);
@@ -236,7 +237,7 @@ std::unique_ptr<Command> CommandParser::FeedCharKey(Key key)
     }
 
     m_LastFindKey = charKey;
-    m_LastFindChar = static_cast<char>(key);
+    m_LastFindChar = Utf8::EncodeChar(static_cast<char32_t>(key));
     std::unique_ptr<Motion> motion = MakeFindMotion(charKey, m_LastFindChar);
     if (op) {
         return std::make_unique<OperatorCommand>(std::move(op), std::move(motion));
@@ -341,7 +342,7 @@ std::unique_ptr<Operator> CommandParser::MakeOperator(Key key)
     }
 }
 
-std::unique_ptr<Motion> CommandParser::MakeFindMotion(Key findKey, char c)
+std::unique_ptr<Motion> CommandParser::MakeFindMotion(Key findKey, const std::string &c)
 {
     if (findKey == 'F') {
         return std::make_unique<FindCharBackwardMotion>(c);

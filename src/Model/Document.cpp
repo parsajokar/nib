@@ -1,5 +1,6 @@
 #include "Model/Document.h"
 #include "Model/Change.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <cctype>
@@ -24,7 +25,7 @@ Document::Document(Subject &subject, size_t id, std::filesystem::path filename):
 
     m_Cursor.col = m_Buffer.GetFirstNonBlank(0);
     ClampCursor();
-    m_WantCol = m_Cursor.col;
+    m_WantCol = ComputeWantCol(m_Cursor.col);
 }
 
 size_t Document::GetId() const
@@ -103,11 +104,22 @@ void Document::ClampCursor()
     m_Cursor.col = std::min(m_Cursor.col, GetMaxCol());
 }
 
+size_t Document::ComputeWantCol(size_t col) const
+{
+    if (col == k_EndOfLine) {
+        return k_EndOfLine;
+    }
+
+    return Utf8::ComputeColumns(m_Buffer.GetLine(m_Cursor.row), col);
+}
+
 void Document::MoveCursor(Position to, size_t wantCol)
 {
     m_Cursor = to;
     ClampCursor();
-    m_WantCol = wantCol;
+    if (wantCol != k_KeepWantCol) {
+        m_WantCol = ComputeWantCol(wantCol);
+    }
 
     m_Subject.NotifyObservers();
 }
@@ -124,12 +136,10 @@ void Document::StopTyping()
     }
 
     m_Typing = false;
-    if (m_Cursor.col > 0) {
-        --m_Cursor.col;
-    }
+    m_Cursor.col = Utf8::FindPrevChar(m_Buffer.GetLine(m_Cursor.row), m_Cursor.col);
 
     ClampCursor();
-    m_WantCol = m_Cursor.col;
+    m_WantCol = ComputeWantCol(m_Cursor.col);
 
     m_Subject.NotifyObservers();
 }
@@ -146,7 +156,7 @@ Position Document::InsertText(Position at, const std::string &text)
 void Document::InsertAtCursor(const std::string &text)
 {
     m_Cursor = ApplyInsert(m_Cursor, text);
-    m_WantCol = m_Cursor.col;
+    m_WantCol = ComputeWantCol(m_Cursor.col);
 
     m_Subject.NotifyObservers();
 }
@@ -171,7 +181,7 @@ std::string Document::EraseText(Position from, Position to)
 
     m_Cursor = from;
     ClampCursor();
-    m_WantCol = m_Cursor.col;
+    m_WantCol = ComputeWantCol(m_Cursor.col);
 
     m_Subject.NotifyObservers();
 
@@ -217,7 +227,7 @@ void Document::JoinLines(size_t count)
 
     m_Cursor = {row, joinCol};
     ClampCursor();
-    m_WantCol = m_Cursor.col;
+    m_WantCol = ComputeWantCol(m_Cursor.col);
 
     m_Subject.NotifyObservers();
 }
@@ -232,7 +242,7 @@ bool Document::Undo(size_t n)
     }
 
     ClampCursor();
-    m_WantCol = m_Cursor.col;
+    m_WantCol = ComputeWantCol(m_Cursor.col);
 
     m_Subject.NotifyObservers();
 

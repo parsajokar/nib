@@ -15,7 +15,8 @@ enum class Style {
     k_TabActiveEdge,
     k_TabInactiveEdge,
     k_LineNumber,
-    k_CurrentLineNumber
+    k_CurrentLineNumber,
+    k_TabMarker
 };
 
 class Terminal {

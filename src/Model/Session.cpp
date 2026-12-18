@@ -1,6 +1,7 @@
 #include "Model/Session.h"
 #include "Model/Buffer.h"
 #include "Model/Position.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <utility>
@@ -15,10 +16,10 @@ void InsertSession::Start(Document &document, size_t count, bool opensLine)
     m_OpensLine = opensLine;
 }
 
-void InsertSession::Type(char c)
+void InsertSession::Type(const std::string &text)
 {
-    m_Document->InsertAtCursor(std::string(1, c));
-    m_Typed.push_back(c);
+    m_Document->InsertAtCursor(text);
+    m_Typed += text;
 }
 
 void InsertSession::EraseBackward()
@@ -26,7 +27,7 @@ void InsertSession::EraseBackward()
     Position cur = m_Document->GetCursor();
     Position prev = cur;
     if (prev.col > 0) {
-        --prev.col;
+        prev.col = Utf8::FindPrevChar(m_Document->GetBuffer().GetLine(prev.row), prev.col);
     } else if (prev.row > 0) {
         prev = m_Document->GetBuffer().GetLineEnd(prev.row - 1);
     } else {
@@ -35,7 +36,7 @@ void InsertSession::EraseBackward()
 
     m_Document->EraseText(prev, cur);
     if (!m_Typed.empty()) {
-        m_Typed.pop_back();
+        m_Typed.erase(Utf8::FindPrevChar(m_Typed, m_Typed.size()));
     }
 }
 
@@ -56,16 +57,17 @@ void ReplaceSession::Start(Document &document, size_t count)
     m_Count = std::max<size_t>(count, 1);
 }
 
-void ReplaceSession::Type(char c)
+void ReplaceSession::Type(const std::string &text)
 {
     Position cur = m_Document->GetCursor();
+    const std::string &line = m_Document->GetBuffer().GetLine(cur.row);
     std::string original;
-    if (c != '\n' && cur.col < m_Document->GetBuffer().GetLine(cur.row).size()) {
-        original = m_Document->EraseText(cur, {cur.row, cur.col + 1});
+    if (text != "\n" && cur.col < line.size()) {
+        original = m_Document->EraseText(cur, {cur.row, Utf8::FindNextChar(line, cur.col)});
     }
 
-    m_Document->InsertAtCursor(std::string(1, c));
-    m_Replaced.push_back({c, std::move(original)});
+    m_Document->InsertAtCursor(text);
+    m_Replaced.push_back({text, std::move(original)});
 }
 
 void ReplaceSession::EraseBackward()
@@ -73,7 +75,8 @@ void ReplaceSession::EraseBackward()
     Position cur = m_Document->GetCursor();
     if (m_Replaced.empty()) {
         if (cur.col > 0) {
-            m_Document->MoveCursor({cur.row, cur.col - 1}, cur.col - 1);
+            size_t col = Utf8::FindPrevChar(m_Document->GetBuffer().GetLine(cur.row), cur.col);
+            m_Document->MoveCursor({cur.row, col}, col);
         }
 
         return;
@@ -82,7 +85,8 @@ void ReplaceSession::EraseBackward()
     ReplacedChar last = std::move(m_Replaced.back());
     m_Replaced.pop_back();
 
-    Position prev = cur.col > 0 ? Position{cur.row, cur.col - 1} : m_Document->GetBuffer().GetLineEnd(cur.row - 1);
+    const Buffer &buffer = m_Document->GetBuffer();
+    Position prev = cur.col > 0 ? Position{cur.row, Utf8::FindPrevChar(buffer.GetLine(cur.row), cur.col)} : buffer.GetLineEnd(cur.row - 1);
     m_Document->EraseText(prev, cur);
     if (!last.original.empty()) {
         m_Document->InsertText(prev, last.original);
@@ -91,14 +95,14 @@ void ReplaceSession::EraseBackward()
 
 void ReplaceSession::Finish()
 {
-    std::string typed;
+    std::vector<std::string> typed;
     for (const ReplacedChar &r : m_Replaced) {
-        typed += r.typed;
+        typed.push_back(r.typed);
     }
 
     for (size_t i = 1; i < m_Count; ++i) {
-        for (char c : typed) {
-            Type(c);
+        for (const std::string &text : typed) {
+            Type(text);
         }
     }
 

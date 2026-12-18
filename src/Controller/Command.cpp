@@ -3,6 +3,7 @@
 #include "Model/Document.h"
 #include "Model/Registers.h"
 #include "Model/StatusLine.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <string>
@@ -138,7 +139,7 @@ void OperatorCommand::DoExecute(Editor &editor, size_t count)
     }
 
     if (kind == MotionKind::k_Inclusive) {
-        to.col = std::min(to.col + 1, buffer.GetLine(to.row).size());
+        to.col = Utf8::FindNextChar(buffer.GetLine(to.row), to.col);
     }
 
     m_Operator->Apply(editor, from, to, linewise);
@@ -177,12 +178,13 @@ void PasteCommand::DoExecute(Editor &editor, size_t count)
     }
 
     if (m_Place == PastePlace::k_AfterCursor && !document.GetBuffer().GetLine(cur.row).empty()) {
-        ++cur.col;
+        cur.col = Utf8::FindNextChar(document.GetBuffer().GetLine(cur.row), cur.col);
     }
 
     Position end = document.InsertText(cur, text);
     if (cur.row == end.row) {
-        document.MoveCursor({end.row, end.col - 1}, end.col - 1);
+        size_t col = Utf8::FindPrevChar(document.GetBuffer().GetLine(end.row), end.col);
+        document.MoveCursor({end.row, col}, col);
     } else {
         document.MoveCursor(cur, cur.col);
     }
@@ -203,8 +205,8 @@ void UndoCommand::DoExecute(Editor &editor, size_t count)
     }
 }
 
-ReplaceCommand::ReplaceCommand(char c):
-    m_Char{c}
+ReplaceCommand::ReplaceCommand(std::string c):
+    m_Char{std::move(c)}
 {
 }
 
@@ -212,18 +214,29 @@ void ReplaceCommand::DoExecute(Editor &editor, size_t count)
 {
     Document &document = editor.GetDocument();
     Position cur = document.GetCursor();
-    if (cur.col + count > document.GetBuffer().GetLine(cur.row).size()) {
-        editor.ReportFailure();
-        return;
+    const std::string &line = document.GetBuffer().GetLine(cur.row);
+    size_t last = cur.col;
+    for (size_t i = 0; i < count; ++i) {
+        if (last >= line.size()) {
+            editor.ReportFailure();
+            return;
+        }
+
+        last = Utf8::FindNextChar(line, last);
     }
 
-    std::string text = m_Char == '\n' ? "\n" : std::string(count, m_Char);
-    document.EraseText(cur, {cur.row, cur.col + count});
+    std::string text;
+    for (size_t i = 0; i < (m_Char == "\n" ? 1 : count); ++i) {
+        text += m_Char;
+    }
+
+    document.EraseText(cur, {cur.row, last});
     Position end = document.InsertText(cur, text);
-    if (m_Char == '\n') {
+    if (m_Char == "\n") {
         document.MoveCursor(end, 0);
     } else {
-        document.MoveCursor({end.row, end.col - 1}, end.col - 1);
+        size_t col = end.col - m_Char.size();
+        document.MoveCursor({end.row, col}, col);
     }
 }
 

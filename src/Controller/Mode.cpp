@@ -3,6 +3,7 @@
 #include "Controller/Motion.h"
 #include "Model/Document.h"
 #include "Model/StatusLine.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -50,7 +51,7 @@ void InsertMode::DoHandleKey(Editor &editor, Key key)
         break;
 
     case Keys::k_Enter:
-        editor.GetInsertSession().Type('\n');
+        editor.GetInsertSession().Type("\n");
         break;
 
     case Keys::k_Backspace:
@@ -59,7 +60,7 @@ void InsertMode::DoHandleKey(Editor &editor, Key key)
 
     default:
         if (Keys::IsPrintable(key) || key == '\t') {
-            editor.GetInsertSession().Type(static_cast<char>(key));
+            editor.GetInsertSession().Type(Utf8::EncodeChar(static_cast<char32_t>(key)));
         }
         break;
     }
@@ -73,7 +74,7 @@ void ReplaceMode::DoHandleKey(Editor &editor, Key key)
         break;
 
     case Keys::k_Enter:
-        editor.GetReplaceSession().Type('\n');
+        editor.GetReplaceSession().Type("\n");
         break;
 
     case Keys::k_Backspace:
@@ -82,7 +83,7 @@ void ReplaceMode::DoHandleKey(Editor &editor, Key key)
 
     default:
         if (Keys::IsPrintable(key) || key == '\t') {
-            editor.GetReplaceSession().Type(static_cast<char>(key));
+            editor.GetReplaceSession().Type(Utf8::EncodeChar(static_cast<char32_t>(key)));
         }
         break;
     }
@@ -109,7 +110,7 @@ void CommandLineMode::DoHandleKey(Editor &editor, Key key)
 
     default:
         if (Keys::IsPrintable(key)) {
-            editor.GetCommandLine().Type(static_cast<char>(key));
+            editor.GetCommandLine().Type(Utf8::EncodeChar(static_cast<char32_t>(key)));
         }
         break;
     }

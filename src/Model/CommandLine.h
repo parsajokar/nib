@@ -15,7 +15,7 @@ public:
     bool HasTyped() const;
 
     void Open(char prefix);
-    void Type(char c);
+    void Type(const std::string &text);
     void Erase();
     std::string Close();
 

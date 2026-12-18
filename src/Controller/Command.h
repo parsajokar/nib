@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 
 namespace Nib {
 
@@ -86,13 +87,13 @@ private:
 
 class ReplaceCommand : public Command {
 public:
-    explicit ReplaceCommand(char c);
+    explicit ReplaceCommand(std::string c);
 
 private:
     void DoExecute(Editor &editor, size_t count) override;
     bool DoIsRepeatable() const override;
 
-    char m_Char;
+    std::string m_Char;
 };
 
 class ReplaceModeCommand : public Command {

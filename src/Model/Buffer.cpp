@@ -1,4 +1,5 @@
 #include "Model/Buffer.h"
+#include "Model/Utf8.h"
 
 #include <algorithm>
 #include <fstream>
@@ -30,7 +31,7 @@ size_t Buffer::GetLastCol(size_t row) const
 {
     const std::string &line = m_Lines.at(row);
 
-    return line.empty() ? 0 : line.size() - 1;
+    return Utf8::FindPrevChar(line, line.size());
 }
 
 size_t Buffer::GetFirstNonBlank(size_t row) const

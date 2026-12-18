@@ -1,13 +1,13 @@
 #include "View/Terminal.h"
+#include "Model/Utf8.h"
 
 #include <ncurses.h>
-#include <clocale>
+#include <string>
 
 namespace Nib {
 
 Terminal::Terminal()
 {
-    std::setlocale(LC_ALL, "");
     initscr();
     raw();
     noecho();
@@ -39,21 +39,33 @@ int Terminal::GetCols() const
 
 Key Terminal::ReadKey()
 {
-    int ch = wgetch(stdscr);
+    wint_t ch = 0;
+    int result = wget_wch(stdscr, &ch);
+    if (result == ERR) {
+        return Keys::k_None;
+    }
+
+    if (result == KEY_CODE_YES) {
+        switch (ch) {
+        case KEY_RESIZE:
+            return Keys::k_Resize;
+
+        case KEY_BACKSPACE:
+            return Keys::k_Backspace;
+
+        case KEY_ENTER:
+            return Keys::k_Enter;
+
+        default:
+            return Keys::k_None;
+        }
+    }
 
     switch (ch) {
-    case ERR:
-        return Keys::k_None;
-
-    case KEY_RESIZE:
-        return Keys::k_Resize;
-
-    case KEY_BACKSPACE:
     case 127:
     case 8:
         return Keys::k_Backspace;
 
-    case KEY_ENTER:
     case '\r':
     case '\n':
         return Keys::k_Enter;
@@ -62,7 +74,7 @@ Key Terminal::ReadKey()
         break;
     }
 
-    return ch >= KEY_MIN ? Keys::k_None : ch;
+    return static_cast<Key>(ch);
 }
 
 void Terminal::ClearScreen()
@@ -76,17 +88,18 @@ void Terminal::PutText(int row, int col, std::string_view text, Style style)
         return;
     }
 
-    int cols = 0;
+    std::string line{text};
+    size_t room = static_cast<size_t>(COLS - col);
+    size_t cols = 0;
     size_t len = 0;
-    for (; len < text.size(); ++len) {
-        bool startsChar = (static_cast<unsigned char>(text[len]) & 0xC0) != 0x80;
-        if (startsChar && cols == COLS - col) {
+    while (len < line.size()) {
+        size_t width = Utf8::GetCharWidth(line, len);
+        if (cols + width > room) {
             break;
         }
 
-        if (startsChar) {
-            ++cols;
-        }
+        cols += width;
+        len = Utf8::FindNextChar(line, len);
     }
 
     int attributes = GetStyleAttributes(style);
@@ -121,6 +134,7 @@ void Terminal::InitStyles()
     init_pair(static_cast<short>(Style::k_TabInactiveEdge), fill, inactiveBack);
     init_pair(static_cast<short>(Style::k_LineNumber), lineNumber, -1);
     init_pair(static_cast<short>(Style::k_CurrentLineNumber), -1, -1);
+    init_pair(static_cast<short>(Style::k_TabMarker), lineNumber, -1);
 }
 
 int Terminal::GetStyleAttributes(Style style)
