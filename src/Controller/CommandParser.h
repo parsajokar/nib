@@ -36,7 +36,7 @@ private:
     bool IsIdle() const;
     std::unique_ptr<Motion> MakeMotion(Key key) const;
 
-    static bool IsFindKey(Key key);
+    static bool IsMotionPrefix(Key key);
     static std::unique_ptr<Operator> MakeOperator(Key key);
     static std::unique_ptr<Motion> MakeFindMotion(Key findKey, const std::string &c);
 
@@ -45,6 +45,7 @@ private:
     size_t m_KeyCount = 0;
     std::vector<Key> m_CommandKeys;
     size_t m_Count = 0;
+    bool m_HasCount = false;
     size_t m_LastCount = 1;
     std::unique_ptr<Operator> m_Operator;
     Key m_OperatorKey = Keys::k_None;

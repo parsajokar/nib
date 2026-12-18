@@ -500,16 +500,18 @@ bool CurrentLineMotion::DoHasTarget(const Editor &editor, size_t count) const
     return CanMoveDown(editor, count - 1);
 }
 
-GoToLineMotion::GoToLineMotion():
-    Motion{MotionKind::k_Linewise}
+GoToLineMotion::GoToLineMotion(bool toLastLine):
+    Motion{MotionKind::k_Linewise},
+    m_ToLastLine{toLastLine}
 {
 }
 
 Position GoToLineMotion::DoFindTarget(const Editor &editor, size_t count) const
 {
     const Buffer &buffer = editor.GetDocument().GetBuffer();
+    size_t line = m_ToLastLine ? buffer.GetLineCount() : count;
     Position target;
-    target.row = std::min(count, buffer.GetLineCount()) - 1;
+    target.row = std::min(line, buffer.GetLineCount()) - 1;
     target.col = FindFirstNonBlank(buffer, target.row);
 
     return target;

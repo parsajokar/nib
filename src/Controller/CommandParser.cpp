@@ -17,6 +17,7 @@ std::unique_ptr<Command> CommandParser::FeedKey(Key key)
     if (IsIdle()) {
         m_KeyCount = 0;
         m_CommandKeys.clear();
+        m_HasCount = false;
     }
 
     ++m_KeyCount;
@@ -27,6 +28,7 @@ std::unique_ptr<Command> CommandParser::FeedKey(Key key)
 
     if (Keys::IsDigit(key) && (key != '0' || m_Count > 0)) {
         m_Count = AddDigit(m_Count, key);
+        m_HasCount = true;
         return nullptr;
     }
 
@@ -70,7 +72,7 @@ std::unique_ptr<Command> CommandParser::FeedFirstKey(Key key)
     }
 
     m_LastCount = count;
-    if (IsFindKey(key)) {
+    if (IsMotionPrefix(key)) {
         m_CharKey = key;
         return nullptr;
     }
@@ -194,7 +196,7 @@ std::unique_ptr<Command> CommandParser::FeedMotionKey(Key key)
 {
     size_t count = TakeCount();
     m_LastCount = std::min(m_OperatorCount * count, k_MaxCount);
-    if (IsFindKey(key)) {
+    if (IsMotionPrefix(key)) {
         m_CharKey = key;
         return nullptr;
     }
@@ -239,9 +241,19 @@ std::unique_ptr<Command> CommandParser::FeedCharKey(Key key)
         break;
     }
 
-    m_LastFindKey = charKey;
-    m_LastFindChar = Utf8::EncodeChar(static_cast<char32_t>(key));
-    std::unique_ptr<Motion> motion = MakeFindMotion(charKey, m_LastFindChar);
+    std::unique_ptr<Motion> motion;
+    if (charKey == 'g') {
+        if (key != 'g') {
+            return nullptr;
+        }
+
+        motion = std::make_unique<GoToLineMotion>();
+    } else {
+        m_LastFindKey = charKey;
+        m_LastFindChar = Utf8::EncodeChar(static_cast<char32_t>(key));
+        motion = MakeFindMotion(charKey, m_LastFindChar);
+    }
+
     if (op) {
         return std::make_unique<OperatorCommand>(std::move(op), std::move(motion));
     }
@@ -293,6 +305,9 @@ std::unique_ptr<Motion> CommandParser::MakeMotion(Key key) const
     case '%':
         return std::make_unique<MatchBracketMotion>();
 
+    case 'G':
+        return std::make_unique<GoToLineMotion>(!m_HasCount);
+
     case 'n':
         return std::make_unique<SearchMotion>(SearchDirection::k_Same);
 
@@ -316,11 +331,12 @@ bool CommandParser::IsIdle() const
     return m_Count == 0 && !m_Operator && m_CharKey == Keys::k_None;
 }
 
-bool CommandParser::IsFindKey(Key key)
+bool CommandParser::IsMotionPrefix(Key key)
 {
     switch (key) {
     case 'f':
     case 'F':
+    case 'g':
         return true;
 
     default:

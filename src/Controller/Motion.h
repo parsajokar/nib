@@ -202,10 +202,12 @@ private:
 
 class GoToLineMotion : public Motion {
 public:
-    GoToLineMotion();
+    explicit GoToLineMotion(bool toLastLine = false);
 
 private:
     Position DoFindTarget(const Editor &editor, size_t count) const override;
+
+    bool m_ToLastLine;
 };
 
 class LineEndMotion : public Motion {
