@@ -27,6 +27,11 @@ const Document &Editor::GetDocument() const
     return m_Documents.GetCurrent();
 }
 
+const DocumentManager &Editor::GetDocuments() const
+{
+    return m_Documents;
+}
+
 const Document *Editor::FindUnsavedDocument() const
 {
     return m_Documents.FindUnsaved();

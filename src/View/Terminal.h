@@ -7,6 +7,8 @@
 
 namespace Nib {
 
+enum class Style { k_Normal, k_TabFill, k_TabActive, k_TabInactive, k_TabActiveEdge, k_TabInactiveEdge };
+
 class Terminal {
 public:
     Terminal();
@@ -20,9 +22,13 @@ public:
     Key ReadKey();
 
     void ClearScreen();
-    void PutText(int row, int col, std::string_view text);
+    void PutText(int row, int col, std::string_view text, Style style = Style::k_Normal);
     void PlaceCursor(int row, int col);
     void Present();
+
+private:
+    static void InitStyles();
+    static int GetStyleAttributes(Style style);
 };
 
 } // namespace Nib

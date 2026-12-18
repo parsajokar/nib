@@ -1,10 +1,13 @@
 #include "View/CursesView.h"
 #include "Model/Buffer.h"
 #include "Model/Document.h"
+#include "Model/DocumentManager.h"
 #include "Model/Keys.h"
 #include "Model/Position.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <vector>
 
 namespace Nib {
 
@@ -80,6 +83,45 @@ void CursesView::ScrollToCursor(size_t height, size_t width)
     }
 }
 
+void CursesView::DrawTabLine(size_t width)
+{
+    const DocumentManager &documents = m_Editor.GetDocuments();
+    size_t count = documents.GetCount();
+    size_t current = documents.GetCurrentIndex();
+
+    std::vector<std::string> labels;
+    for (size_t i = 0; i < count; ++i) {
+        labels.push_back(MakeTabLabel(documents.GetAt(i)));
+    }
+
+    size_t first = 0;
+    size_t used = 0;
+    for (size_t i = 0; i <= current; ++i) {
+        used += CountChars(labels[i]) + 2;
+    }
+
+    while (used > width && first < current) {
+        used -= CountChars(labels[first]) + 2;
+        ++first;
+    }
+
+    m_Terminal.PutText(0, 0, std::string(width, ' '), Style::k_TabFill);
+
+    size_t col = 0;
+    for (size_t i = first; i < count && col < width; ++i) {
+        bool active = i == current;
+        Style edge = active ? Style::k_TabActiveEdge : Style::k_TabInactiveEdge;
+        m_Terminal.PutText(0, static_cast<int>(col), k_TabLeftEdge, edge);
+        ++col;
+
+        m_Terminal.PutText(0, static_cast<int>(col), labels[i], active ? Style::k_TabActive : Style::k_TabInactive);
+        col += CountChars(labels[i]);
+
+        m_Terminal.PutText(0, static_cast<int>(col), k_TabRightEdge, edge);
+        ++col;
+    }
+}
+
 void CursesView::DrawText(size_t height, size_t width)
 {
     const Document &document = m_Editor.GetDocument();
@@ -90,7 +132,7 @@ void CursesView::DrawText(size_t height, size_t width)
     for (size_t r = m_Top; r < buf.GetLineCount() && screenRow < height; ++r) {
         if (r == cur.row) {
             size_t dc = ComputeCursorDisplayCol();
-            m_CursorRow = static_cast<int>(std::min(screenRow + dc / width, height - 1));
+            m_CursorRow = static_cast<int>(k_TextRow + std::min(screenRow + dc / width, height - 1));
             m_CursorCol = static_cast<int>(dc % width);
         }
 
@@ -98,13 +140,13 @@ void CursesView::DrawText(size_t height, size_t width)
         size_t h = ComputeLineHeight(r, width);
         for (size_t i = 0; i < h && screenRow < height; ++i, ++screenRow) {
             if (i * width < text.size()) {
-                m_Terminal.PutText(static_cast<int>(screenRow), 0, text.substr(i * width, width));
+                m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, text.substr(i * width, width));
             }
         }
     }
 
     for (; screenRow < height; ++screenRow) {
-        m_Terminal.PutText(static_cast<int>(screenRow), 0, "~");
+        m_Terminal.PutText(static_cast<int>(k_TextRow + screenRow), 0, "~");
     }
 }
 
@@ -158,11 +200,11 @@ std::string CursesView::GetStatusText() const
 size_t CursesView::DoGetHeight() const
 {
     int rows = m_Terminal.GetRows();
-    if (rows < 2) {
+    if (rows < 3) {
         return 1;
     }
 
-    return static_cast<size_t>(rows - 1);
+    return static_cast<size_t>(rows - 2);
 }
 
 size_t CursesView::DoGetTop() const
@@ -181,18 +223,19 @@ void CursesView::DoNotify()
 
     int rows = m_Terminal.GetRows();
     int cols = m_Terminal.GetCols();
-    if (rows < 2 || cols < 1) {
+    if (rows < 3 || cols < 1) {
         return;
     }
 
-    size_t height = static_cast<size_t>(rows - 1);
+    size_t height = static_cast<size_t>(rows - 2);
     size_t width = static_cast<size_t>(cols);
 
     m_Terminal.ClearScreen();
     ScrollToCursor(height, width);
 
+    DrawTabLine(width);
     DrawText(height, width);
-    DrawStatus(height, width);
+    DrawStatus(k_TextRow + height, width);
 
     m_Terminal.PlaceCursor(m_CursorRow, m_CursorCol);
     m_Terminal.Present();
@@ -225,6 +268,46 @@ std::string CursesView::ExpandLine(const std::string &s)
 size_t CursesView::CountScreenRows(size_t cells, size_t width)
 {
     return std::max<size_t>(1, (cells + width - 1) / width);
+}
+
+size_t CursesView::CountChars(const std::string &s)
+{
+    size_t count = 0;
+    for (char c : s) {
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) {
+            ++count;
+        }
+    }
+
+    return count;
+}
+
+std::string CursesView::MakeTabLabel(const Document &document)
+{
+    const std::filesystem::path &filename = document.GetFilename();
+    std::string name = filename.empty() ? "[No Name]" : filename.filename().string();
+    if (CountChars(name) > k_MaxTabName) {
+        size_t chars = 0;
+        size_t end = 0;
+        for (; end < name.size(); ++end) {
+            bool startsChar = (static_cast<unsigned char>(name[end]) & 0xC0) != 0x80;
+            if (startsChar && chars == k_MaxTabName - 1) {
+                break;
+            }
+
+            if (startsChar) {
+                ++chars;
+            }
+        }
+
+        name = name.substr(0, end) + std::string{k_Ellipsis};
+    }
+
+    if (document.GetBuffer().IsModified()) {
+        name += " " + std::string{k_ModifiedDot};
+    }
+
+    return "  " + name + "  ";
 }
 
 } // namespace Nib

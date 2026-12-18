@@ -18,6 +18,7 @@ public:
 
     Document &GetCurrent();
     const Document &GetCurrent() const;
+    const Document &GetAt(size_t index) const;
     size_t GetCurrentIndex() const;
     size_t GetCount() const;
     const Document *FindUnsaved() const;

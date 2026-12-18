@@ -1,18 +1,25 @@
 #include "View/Terminal.h"
 
 #include <ncurses.h>
-#include <algorithm>
+#include <clocale>
 
 namespace Nib {
 
 Terminal::Terminal()
 {
+    std::setlocale(LC_ALL, "");
     initscr();
     raw();
     noecho();
     nonl();
     keypad(stdscr, TRUE);
     set_escdelay(25);
+
+    if (has_colors()) {
+        start_color();
+        use_default_colors();
+        InitStyles();
+    }
 }
 
 Terminal::~Terminal()
@@ -63,14 +70,29 @@ void Terminal::ClearScreen()
     werase(stdscr);
 }
 
-void Terminal::PutText(int row, int col, std::string_view text)
+void Terminal::PutText(int row, int col, std::string_view text, Style style)
 {
     if (row < 0 || row >= LINES || col < 0 || col >= COLS) {
         return;
     }
 
-    int len = std::min<int>(static_cast<int>(text.size()), COLS - col);
-    mvwaddnstr(stdscr, row, col, text.data(), len);
+    int cols = 0;
+    size_t len = 0;
+    for (; len < text.size(); ++len) {
+        bool startsChar = (static_cast<unsigned char>(text[len]) & 0xC0) != 0x80;
+        if (startsChar && cols == COLS - col) {
+            break;
+        }
+
+        if (startsChar) {
+            ++cols;
+        }
+    }
+
+    int attributes = GetStyleAttributes(style);
+    wattron(stdscr, attributes);
+    mvwaddnstr(stdscr, row, col, text.data(), static_cast<int>(len));
+    wattroff(stdscr, attributes);
 }
 
 void Terminal::PlaceCursor(int row, int col)
@@ -81,6 +103,35 @@ void Terminal::PlaceCursor(int row, int col)
 void Terminal::Present()
 {
     wrefresh(stdscr);
+}
+
+void Terminal::InitStyles()
+{
+    bool rich = COLORS >= 256;
+    short fill = rich ? 233 : COLOR_BLACK;
+    short inactiveBack = rich ? 234 : COLOR_BLACK;
+    short inactiveText = rich ? 245 : COLOR_WHITE;
+    short activeText = rich ? 255 : COLOR_WHITE;
+
+    init_pair(static_cast<short>(Style::k_TabFill), activeText, fill);
+    init_pair(static_cast<short>(Style::k_TabActive), activeText, -1);
+    init_pair(static_cast<short>(Style::k_TabInactive), inactiveText, inactiveBack);
+    init_pair(static_cast<short>(Style::k_TabActiveEdge), fill, -1);
+    init_pair(static_cast<short>(Style::k_TabInactiveEdge), fill, inactiveBack);
+}
+
+int Terminal::GetStyleAttributes(Style style)
+{
+    if (style == Style::k_Normal) {
+        return A_NORMAL;
+    }
+
+    int attributes = has_colors() ? static_cast<int>(COLOR_PAIR(static_cast<int>(style))) : A_NORMAL;
+    if (style == Style::k_TabActive) {
+        attributes |= A_BOLD;
+    }
+
+    return attributes;
 }
 
 } // namespace Nib

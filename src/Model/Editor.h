@@ -25,6 +25,7 @@ public:
 
     Document &GetDocument();
     const Document &GetDocument() const;
+    const DocumentManager &GetDocuments() const;
     const Document *FindUnsavedDocument() const;
     InsertSession &GetInsertSession();
     ReplaceSession &GetReplaceSession();

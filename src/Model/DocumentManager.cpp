@@ -29,6 +29,11 @@ const Document &DocumentManager::GetCurrent() const
     return *m_Documents[m_Current];
 }
 
+const Document &DocumentManager::GetAt(size_t index) const
+{
+    return *m_Documents[index];
+}
+
 size_t DocumentManager::GetCurrentIndex() const
 {
     return m_Current;

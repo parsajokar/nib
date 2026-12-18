@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <map>
 #include <string>
+#include <string_view>
 
 namespace Nib {
 
@@ -18,6 +19,12 @@ public:
 
 private:
     static constexpr size_t k_TabStop = 8;
+    static constexpr size_t k_TextRow = 1;
+    static constexpr size_t k_MaxTabName = 18;
+    static constexpr std::string_view k_TabLeftEdge = "\uE0BC";
+    static constexpr std::string_view k_TabRightEdge = "\uE0BE";
+    static constexpr std::string_view k_ModifiedDot = "\uF444";
+    static constexpr std::string_view k_Ellipsis = "\u2026";
 
     void DoNotify() override;
     size_t DoGetHeight() const override;
@@ -28,6 +35,7 @@ private:
     size_t ComputeCursorDisplayCol() const;
     void RestoreTop();
     void ScrollToCursor(size_t height, size_t width);
+    void DrawTabLine(size_t width);
     void DrawText(size_t height, size_t width);
     void DrawStatus(size_t row, size_t width);
     std::string GetStatusText() const;
@@ -35,6 +43,8 @@ private:
     static size_t ComputeDisplayWidth(const std::string &s, size_t bytes);
     static std::string ExpandLine(const std::string &s);
     static size_t CountScreenRows(size_t cells, size_t width);
+    static size_t CountChars(const std::string &s);
+    static std::string MakeTabLabel(const Document &document);
 
     Terminal &m_Terminal;
     const Editor &m_Editor;
